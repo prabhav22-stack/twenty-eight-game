@@ -343,7 +343,7 @@ function initTableSpeed() {
         const saved = localStorage.getItem('28_table_speed');
         if (saved) {
             const val = parseFloat(saved);
-            if ([2.0, 1.33, 1.0, 0.65, 0.35].includes(val)) {
+            if ([2.0, 1.33, 1.0, 0.65, 0.5, 0.35].includes(val)) {
                 window.GAME_SPEED_MULTIPLIER = val;
             }
         }
@@ -361,6 +361,7 @@ function updateTableSpeedUI() {
         else if (mult === 1.33) label.innerText = '0.75x';
         else if (mult === 1.0) label.innerText = '1x';
         else if (mult === 0.65) label.innerText = '1.5x';
+        else if (mult === 0.5) label.innerText = '2x';
         else if (mult === 0.35) label.innerText = 'Turbo';
     }
     if (icon) {
@@ -407,47 +408,47 @@ function cycleTableSpeed() {
 }
 
 function getBotThinkTimeMs(engine, botSeat, legalCards) {
-    const jitter = () => Math.floor(Math.random() * 220) - 110; // ±110ms organic variance
+    const jitter = () => Math.floor(Math.random() * 280) - 140; // ±140ms organic variance
     const mult = window.GAME_SPEED_MULTIPLIER || 1.0;
 
     const isMulti = (typeof gameMode !== 'undefined' && gameMode === 'multi');
 
-    // 1. Forced card (single legal option or last trick) -> Fast snap play in single-player, but buffered in multi for network animation sync
+    // 1. Forced card (single legal option or last trick) -> Deliberate human reaction
     if (legalCards && legalCards.length === 1) {
-        let baseMin = isMulti ? 750 : 300;
-        let baseTarget = isMulti ? 850 : 420;
+        let baseMin = isMulti ? 950 : 650;
+        let baseTarget = isMulti ? 1100 : 800;
         return Math.round(Math.max(baseMin, (baseTarget + jitter())) * mult);
     }
 
-    let delay = isMulti ? 850 : 650; // Base human reaction time after previous card lands
+    let delay = isMulti ? 1200 : 1050; // Base human reaction time after previous card lands
 
-    // 2. Leading the trick (Seat 1) requires picking a strategy (900ms - 1350ms)
+    // 2. Leading the trick (Seat 1) requires picking a strategy
     if (!engine.trickCards || engine.trickCards.length === 0) {
-        delay += 450;
+        delay += 550;
     } else {
-        // 3. High stakes on the table (Jacks or 9s in the middle) -> 1100ms - 1600ms
+        // 3. High stakes on the table (Jacks or 9s in the middle)
         const trickPoints = engine.trickCards.reduce((sum, play) => sum + ((play.card && play.card.value) ? play.card.value : 0), 0);
         if (trickPoints >= 4) {
-            delay += 550;
+            delay += 650;
         } else if (trickPoints >= 2) {
-            delay += 350;
+            delay += 450;
         }
 
-        // 4. Void in led suit while Trump is still secret -> Maximum dramatic tension (1600ms - 2400ms)
+        // 4. Void in led suit while Trump is still secret -> Dramatic human hesitation
         const ledSuit = engine.leadSuit || (engine.trickCards[0] && engine.trickCards[0].card ? engine.trickCards[0].card.suit : null);
         const hand = engine.players[botSeat] || [];
         const hasLedSuit = hand.some(c => c.suit === ledSuit);
         if (ledSuit && !hasLedSuit && !engine.trumpRevealed) {
-            delay += 1150; 
+            delay += 1250;
         }
 
         // 5. 4th Seat deciding high stakes trick
         if (engine.trickCards.length === 3 && trickPoints >= 3) {
-            delay += 350;
+            delay += 450;
         }
     }
 
-    let finalDelay = Math.max(isMulti ? 800 : 350, delay + jitter());
+    let finalDelay = Math.max(isMulti ? 950 : 750, delay + jitter());
     return Math.round(finalDelay * mult);
 }
 

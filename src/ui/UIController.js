@@ -357,21 +357,21 @@ export class UIController {
             let altCard = cards[altIdx];
 
             playSound('rustle');
-            await gsap.to(targetCard, { ...moveOffset, duration: 0.2, ease: "power2.out" });
-            await new Promise(r => setTimeout(r, 220));
+            await gsap.to(targetCard, { ...moveOffset, duration: 0.28, ease: "power2.out" });
+            await new Promise(r => setTimeout(r, 340));
             if (targetCard.isConnected) {
-                await gsap.to(targetCard, { x: 0, y: 0, duration: 0.16, ease: "power2.in", clearProps: 'x,y' });
+                await gsap.to(targetCard, { x: 0, y: 0, duration: 0.22, ease: "power2.in", clearProps: 'x,y' });
             }
             if (!this.isAIThinking || this.engine.currentTurn !== pIndex) return;
-            await new Promise(r => setTimeout(r, 160));
+            await new Promise(r => setTimeout(r, 220));
             if (!this.isAIThinking || this.engine.currentTurn !== pIndex || !altCard.isConnected) return;
 
             playSound('rustle');
-            await gsap.to(altCard, { ...moveOffset, duration: 0.22, ease: "power2.out" });
+            await gsap.to(altCard, { ...moveOffset, duration: 0.30, ease: "power2.out" });
             this._currentlyLiftedCard = altCard;
         } else {
             playSound('rustle');
-            await gsap.to(targetCard, { ...moveOffset, duration: 0.22, ease: "power2.out" });
+            await gsap.to(targetCard, { ...moveOffset, duration: 0.30, ease: "power2.out" });
             this._currentlyLiftedCard = targetCard;
         }
     }
@@ -399,9 +399,9 @@ export class UIController {
         if (window.gsap && targetCard) {
             let pos = positions[visualPos];
             let move = (pos === 'top') ? { y: 14 } : (pos === 'left' ? { x: 14 } : (pos === 'right' ? { x: -14 } : { y: -14 }));
-            await gsap.to(targetCard, { ...move, duration: 0.22, ease: "power2.out" });
-            await new Promise(r => setTimeout(r, 360));
-            await gsap.to(targetCard, { x: 0, y: 0, duration: 0.18, ease: "power2.in" });
+            await gsap.to(targetCard, { ...move, duration: 0.30, ease: "power2.out" });
+            await new Promise(r => setTimeout(r, 480));
+            await gsap.to(targetCard, { x: 0, y: 0, duration: 0.24, ease: "power2.in" });
         }
     }
 
@@ -450,22 +450,22 @@ export class UIController {
         });
 
         // 1. Packets split left and right with inwards tilt
-        tl.to(packetL, { x: -48, rotation: -12, scale: 1, duration: 0.22, ease: "power2.out" }, 0)
-          .to(packetR, { x: 48, rotation: 12, scale: 1, duration: 0.22, ease: "power2.out" }, 0);
+        tl.to(packetL, { x: -48, rotation: -12, scale: 1, duration: 0.32, ease: "power2.out" }, 0)
+          .to(packetR, { x: 48, rotation: 12, scale: 1, duration: 0.32, ease: "power2.out" }, 0);
 
         // 2. Sound effect: rapid paper riffle
-        tl.add(() => { playSound('shuffle'); }, 0.18);
+        tl.add(() => { playSound('shuffle'); }, 0.28);
 
         // 3. Interlace inwards
-        tl.to(packetL, { x: -6, rotation: -2, duration: 0.38, ease: "power1.inOut" }, 0.22)
-          .to(packetR, { x: 6, rotation: 2, duration: 0.38, ease: "power1.inOut" }, 0.22);
+        tl.to(packetL, { x: -6, rotation: -2, duration: 0.52, ease: "power1.inOut" }, 0.32)
+          .to(packetR, { x: 6, rotation: 2, duration: 0.52, ease: "power1.inOut" }, 0.32);
 
         // 4. Square up
-        tl.to([packetL, packetR], { x: 0, rotation: 0, duration: 0.12, ease: "power2.out" }, 0.60);
+        tl.to([packetL, packetR], { x: 0, rotation: 0, duration: 0.18, ease: "power2.out" }, 0.84);
 
         // 5. Deck cut
-        tl.to(packetL, { y: -26, x: 30, rotation: 5, duration: 0.16, ease: "power1.out" }, 0.72)
-          .to(packetL, { y: 0, x: 0, rotation: 0, duration: 0.14, ease: "power2.in" }, 0.88);
+        tl.to(packetL, { y: -26, x: 30, rotation: 5, duration: 0.24, ease: "power1.out" }, 1.02)
+          .to(packetL, { y: 0, x: 0, rotation: 0, duration: 0.20, ease: "power2.in" }, 1.26);
     }
 
     playCardFromUI(cardIndex, cardEl = null) {
@@ -474,7 +474,7 @@ export class UIController {
         if (autoPlaySeats[mySeat]) { this.resumeManualControl(); }
         uiLocked = true;
         clearTimeout(window._uiLockSafetyTimer);
-        window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 1500);
+        window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 2000);
 
         const commitPlay = () => {
             if (gameMode === 'multi') sendNetMessage({ type: 'PLAY_CARD', player: mySeat, cardIndex: cardIndex });
@@ -486,7 +486,7 @@ export class UIController {
                 y: -70,
                 opacity: 0.5,
                 scale: 0.95,
-                duration: 0.16,
+                duration: 0.26,
                 ease: "power2.in",
                 onComplete: commitPlay
             });
@@ -553,7 +553,7 @@ export class UIController {
             let vy = (dy / dt) * 1000;
 
             clearTimeout(window._uiLockSafetyTimer);
-            window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 1500);
+            window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 2000);
 
             if (hasMoved && (dy < -55 || vy < -220)) {
                 // Flick to play onto table
@@ -563,7 +563,7 @@ export class UIController {
                         y: dy - 90,
                         opacity: 0.4,
                         scale: 0.95,
-                        duration: 0.15,
+                        duration: 0.24,
                         ease: "power2.in",
                         onComplete: () => {
                             if (autoPlaySeats[mySeat]) { this.resumeManualControl(); }
@@ -1323,9 +1323,10 @@ export class UIController {
         }
 
         // 3. Build human clockwise dealing sequence (4 rounds x 4 seats = 16 cards)
+        let dealSpeedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
         let cardStartIndex = (this.engine.phase === 'DEALING_2') ? 4 : 0;
-        let cardInterval = 0.08;
-        let cardFlightDuration = 0.32;
+        let cardInterval = 0.16 * dealSpeedMult;
+        let cardFlightDuration = 0.46;
         let isMobile = window.innerWidth <= 680;
         let totalCardsInHand = (this.engine.phase === 'DEALING_2') ? 8 : 4;
         let mid = (totalCardsInHand - 1) / 2;
@@ -1334,7 +1335,7 @@ export class UIController {
             for (let s = 0; s < 4; s++) {
                 let seatInfo = seatTargets[s];
                 let cardIndex = cardStartIndex + round;
-                let dealDelay = (round * 4 + s) * cardInterval + 0.15;
+                let dealDelay = (round * 4 + s) * cardInterval + 0.22 * dealSpeedMult;
 
                 let fTimer = setTimeout(() => {
                     if (dealToken !== this._dealAnimSeq) return;
@@ -1444,7 +1445,7 @@ export class UIController {
         }
 
         // 4. Wrap up: Fade out dealer deck and settle cards in hand
-        let totalDuration = (16 * cardInterval + cardFlightDuration + 0.25) * 1000;
+        let totalDuration = (16 * cardInterval + (cardFlightDuration + 0.35) * dealSpeedMult) * 1000;
         let wrapTimer = setTimeout(() => {
             if (dealToken !== this._dealAnimSeq) return;
             if (window.gsap) {
@@ -1590,7 +1591,7 @@ export class UIController {
                     scale: 1, 
                     rotation: endRot, 
                     opacity: 1, 
-                    duration: 0.45, 
+                    duration: 0.62, 
                     delay: delaySec, 
                     ease: "power2.out", 
                     boxShadow: "0 4px 10px rgba(0,0,0,0.6)",
@@ -1647,9 +1648,9 @@ export class UIController {
                         top: endY,
                         scale: 0.75,
                         opacity: 0,
-                        duration: 0.52,
+                        duration: 0.68,
                         ease: "power2.in",
-                        delay: 0.22 + delaySec,
+                        delay: 0.30 + delaySec,
                         onComplete: () => {
                             floatCoin.remove();
                             potPill.classList.add('pot-punch');
@@ -1708,7 +1709,7 @@ export class UIController {
             let play = trickCards[indexToRender];
             if (play) {
                 const vp = getVisualPosition(play.player);
-                this.renderPlayedCard(play.card, play.player, staggerCount * 0.22);
+                this.renderPlayedCard(play.card, play.player, staggerCount * 0.30);
                 const lastChild = table.lastElementChild;
                 if (lastChild) {
                     lastChild.dataset.trickKey = `${play.player}_${play.card.rank}_${play.card.suit}_vp${vp}`;
@@ -1819,12 +1820,12 @@ export class UIController {
                 { scale: 1, opacity: 1, xPercent: -50, yPercent: -50, duration: 0.38, ease: "back.out(1.5)" }
             );
 
-            let holdDuration = Math.round(1900 * speedMult);
+            let holdDuration = Math.round(2200 * speedMult);
             setTimeout(() => {
                 gsap.to(splash, {
                     scale: 0.85,
                     opacity: 0,
-                    duration: 0.25,
+                    duration: 0.32,
                     ease: "power2.in",
                     onComplete: () => {
                         splash.style.display = 'none';
@@ -1836,7 +1837,7 @@ export class UIController {
             setTimeout(() => {
                 splash.style.display = 'none';
                 if (onComplete) onComplete();
-            }, Math.round(1900 * speedMult));
+            }, Math.round(2200 * speedMult));
         }
     }
 
@@ -1861,7 +1862,7 @@ export class UIController {
                 this.applyPendingMasterState();
                 this.gameLoop();
             }
-        }, Math.round(3500 * (window.GAME_SPEED_MULTIPLIER || 1.0)));
+        }, Math.round(4500 * (window.GAME_SPEED_MULTIPLIER || 1.0)));
 
         try {
             let speedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
@@ -2034,7 +2035,7 @@ export class UIController {
                 this.applyPendingMasterState();
                 this.gameLoop();
             }
-        }, Math.round(5000 * speedMult));
+        }, Math.round(7500 * speedMult));
 
         const table = document.getElementById('center-table');
         if (!table) {
@@ -2116,7 +2117,7 @@ export class UIController {
                 }
             }
 
-            let beat2Duration = Math.round(550 * speedMult);
+            let beat2Duration = Math.round(900 * speedMult);
 
             this.trickBeat2Timer = setTimeout(() => {
                 this.trickBeat2Timer = null;
@@ -2144,7 +2145,7 @@ export class UIController {
 
                                 // Breathing gap before next trick with host multiplayer headroom
                                 let extraNetBuffer = (gameMode === 'multi' && isHost) ? 350 : 0;
-                                let breathingGap = Math.round((400 + extraNetBuffer) * speedMult);
+                                let breathingGap = Math.round((650 + extraNetBuffer) * speedMult);
                                 this.trickBreathingTimer = setTimeout(() => {
                                     this.trickBreathingTimer = null;
                                     if (animToken !== this._trickAnimSeq) return;
@@ -2165,7 +2166,7 @@ export class UIController {
                             rotation: (i) => (i - 1.5) * 4,
                             scale: 1.04,
                             filter: `drop-shadow(0 0 10px ${glowColor})`,
-                            duration: 0.22,
+                            duration: 0.36,
                             ease: "power2.out"
                         });
 
@@ -2199,9 +2200,9 @@ export class UIController {
                             scale: 0.16,
                             opacity: 0,
                             rotation: "+=45",
-                            duration: 0.42,
+                            duration: 0.62,
                             ease: "power3.in",
-                            stagger: 0.02
+                            stagger: 0.04
                         });
 
                         // Tactile bounce on winner badge
@@ -2209,7 +2210,7 @@ export class UIController {
                             if (targetEl && window.gsap) {
                                 gsap.fromTo(targetEl,
                                     { scale: 1.25 },
-                                    { scale: 1, duration: 0.32, ease: "back.out(2)" }
+                                    { scale: 1, duration: 0.40, ease: "back.out(2)" }
                                 );
                             }
                         });
@@ -2234,7 +2235,7 @@ export class UIController {
                             this.animatingTrick = false;
                             this.applyPendingMasterState();
                             this.gameLoop();
-                        }, Math.round((400 + extraNetBuffer) * speedMult));
+                        }, Math.round((650 + extraNetBuffer) * speedMult));
                     }
                 } catch (innerErr) {
                     console.error("Trick sweep animation error:", innerErr);
@@ -2580,7 +2581,7 @@ export class UIController {
                 this.animatingTrick = true;
                 let speedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
                 let extraNetBuffer = (gameMode === 'multi' && isHost) ? 350 : 0;
-                let freezeDuration = Math.round((850 + extraNetBuffer) * speedMult);
+                let freezeDuration = Math.round((1150 + extraNetBuffer) * speedMult);
                 if (this.trickTimer) clearTimeout(this.trickTimer);
                 this.trickTimer = setTimeout(() => {
                     this.trickTimer = null;
@@ -2689,12 +2690,12 @@ export class UIController {
                         let speedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
                         let delay;
                         if (val === 'Pass') {
-                            delay = Math.round((480 + (Math.floor(Math.random() * 140) - 70)) * speedMult);
+                            delay = Math.round((850 + (Math.floor(Math.random() * 200) - 100)) * speedMult);
                         } else {
                             let bidNum = parseInt(val) || 16;
-                            let baseDelay = 700 + Math.max(0, (bidNum - 14)) * 180;
-                            let jitter = Math.floor(Math.random() * 200) - 100;
-                            delay = Math.round(Math.max(650, baseDelay + jitter) * speedMult);
+                            let baseDelay = 1050 + Math.max(0, (bidNum - 14)) * 200;
+                            let jitter = Math.floor(Math.random() * 240) - 120;
+                            delay = Math.round(Math.max(950, baseDelay + jitter) * speedMult);
                         }
 
                         this.aiTimer = setTimeout(() => {
@@ -2778,7 +2779,7 @@ export class UIController {
                         this.engine.playCard(turnPlayer, moveIdx);
                         this.gameLoop();
                     }
-                }, Math.round(4500 * (window.GAME_SPEED_MULTIPLIER || 1.0)));
+                }, Math.round(7000 * (window.GAME_SPEED_MULTIPLIER || 1.0)));
 
                 (async () => {
                     try {
