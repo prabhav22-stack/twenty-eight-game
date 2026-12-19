@@ -39,9 +39,9 @@ export class TwentyEightDDS {
         if (!cards) return mask;
         for (let c of cards) {
             const id = (typeof c === 'number') ? c : TwentyEightDDS.cardToId(c);
-            if (id >= 0) mask |= (1 << id);
+            if (id >= 0 && id < 32) mask |= (1 << id);
         }
-        return mask;
+        return mask >>> 0;
     }
 
     static getLegalMovesMask(handMask, leadSuitIdx) {
@@ -173,7 +173,7 @@ export class TwentyEightDDS {
         for (let i = 0; i < trickLen; i++) {
             trickKey = (trickKey << 8) | (trickBuf[i].player << 5) | (trickBuf[i].cardId & 31);
         }
-        const ttKey = `${hands[0] >>> 0},${hands[1] >>> 0},${hands[2] >>> 0},${hands[3] >>> 0},${turnPlayer},${trickLen},${trickKey >>> 0}`;
+        const ttKey = `${hands[0] >>> 0},${hands[1] >>> 0},${hands[2] >>> 0},${hands[3] >>> 0},${turnPlayer},${trickLen},${trickKey >>> 0},${trumpRevealed ? 1 : 0},${trumpSuitIdx}`;
         if (tt) {
             const entry = tt.get(ttKey);
             if (entry !== undefined) {
@@ -304,8 +304,11 @@ export class TwentyEightDDS {
     }
 
     static evaluateMoveEquities(handsArray, turnPlayer, currentTrickCards, trumpSuitIdx, trumpRevealed, candidateCards, options = null) {
+        if (!handsArray || handsArray.length < 4) return {};
+        if (typeof turnPlayer !== 'number' || turnPlayer < 0 || turnPlayer > 3) return {};
+
         const exactThreshold = (options && typeof options.exactThreshold === 'number') ? options.exactThreshold : 16;
-        const rolloutSamples = (options && typeof options.rolloutSamples === 'number') ? options.rolloutSamples : 32;
+        const rolloutSamples = (options && typeof options.rolloutSamples === 'number') ? Math.max(1, options.rolloutSamples) : 32;
 
         const hands = new Uint32Array(4);
         let totalCards = 0;
@@ -315,10 +318,15 @@ export class TwentyEightDDS {
             while (m !== 0) { totalCards++; m &= (m - 1); }
         }
 
-        const currentTrick = (currentTrickCards || []).map(tc => ({
-            player: tc.player,
-            cardId: (typeof tc.card === 'number') ? tc.card : TwentyEightDDS.cardToId(tc.card)
-        }));
+        const currentTrick = (currentTrickCards || [])
+            .filter(tc => tc && tc.player >= 0 && tc.player < 4 && tc.card !== undefined && tc.card !== null)
+            .map(tc => ({
+                player: tc.player,
+                cardId: (typeof tc.card === 'number') ? tc.card : TwentyEightDDS.cardToId(tc.card)
+            }))
+            .filter(tc => tc.cardId >= 0 && tc.cardId < 32);
+
+        if (currentTrick.length >= 4) return {};
 
         const equities = {};
         const leadSuitIdx = (currentTrick.length > 0) ? (currentTrick[0].cardId >> 3) : -1;
@@ -326,7 +334,9 @@ export class TwentyEightDDS {
         const legalIds = TwentyEightDDS.getCardIdsFromMask(legalMask);
 
         const cardsToTest = candidateCards
-            ? candidateCards.map(c => (typeof c === 'number' ? c : TwentyEightDDS.cardToId(c))).filter(id => (legalMask & (1 << id)))
+            ? candidateCards
+                .map(c => (typeof c === 'number' ? c : TwentyEightDDS.cardToId(c)))
+                .filter(id => id >= 0 && id < 32 && ((legalMask & (1 << id)) !== 0))
             : legalIds;
 
         if (totalCards <= exactThreshold) {
@@ -414,6 +424,7 @@ export class TwentyEightDDS {
                         while (fillTrick.length < 4) {
                             const lMask = TwentyEightDDS.getLegalMovesMask(tempHands[curP], lSuit);
                             const lIds = TwentyEightDDS.getCardIdsFromMask(lMask);
+                            if (lIds.length === 0) break;
                             const pick = lIds[Math.floor(Math.random() * lIds.length)];
                             tempHands[curP] ^= (1 << pick);
                             fillTrick.push({ player: curP, cardId: pick });
@@ -437,6 +448,8 @@ export class TwentyEightDDS {
     }
 
     static solvePar(handsArray, turnPlayer, trumpSuitIdx, trumpRevealed) {
+        if (!handsArray || handsArray.length < 4) return 0;
+        const safeLead = (typeof turnPlayer === 'number' && turnPlayer >= 0 && turnPlayer < 4) ? turnPlayer : 0;
         const hands = new Uint32Array(4);
         let totalCards = 0;
         for (let i = 0; i < 4; i++) {
@@ -452,11 +465,11 @@ export class TwentyEightDDS {
                 { player: 0, cardId: 0 },
                 { player: 0, cardId: 0 }
             ];
-            return TwentyEightDDS.solveBuf(hands, turnPlayer, trickBuf, 0, trumpSuitIdx, trumpRevealed, -Infinity, Infinity, tt, 0);
+            return TwentyEightDDS.solveBuf(hands, safeLead, trickBuf, 0, trumpSuitIdx, trumpRevealed, -Infinity, Infinity, tt, 0);
         } else {
             let total = 0;
             for (let i = 0; i < 50; i++) {
-                total += TwentyEightDDS.fastRollout(hands, turnPlayer, trumpSuitIdx, trumpRevealed);
+                total += TwentyEightDDS.fastRollout(hands, safeLead, trumpSuitIdx, trumpRevealed);
             }
             return Math.round((total / 50) * 10) / 10;
         }

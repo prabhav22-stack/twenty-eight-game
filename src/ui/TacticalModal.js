@@ -5,7 +5,17 @@
 import { triggerHaptic } from './AudioHaptics.js';
 import { I18N as defaultI18N, currentLang as defaultLang } from './i18n.js';
 
+function escapeHtml(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
+    if (typeof document === 'undefined') return;
     const box = document.getElementById('end-coach-box');
     const label = document.getElementById('trc-toggle-label');
     const arrow = document.getElementById('trc-toggle-arrow');
@@ -20,14 +30,16 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
             box.style.display = 'block';
             if (label) label.innerText = t.hideTacticalAnalysis || (isHi ? '🧠 AI सामरिक विश्लेषण छिपाएं' : '🧠 Hide AI Tactical Analysis');
             if (arrow) arrow.innerText = '▴';
-            if (window.gsap) {
-                gsap.fromTo(box, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' });
-                gsap.fromTo('.trc-section', { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.25, stagger: 0.06, ease: 'power2.out' });
+            if (typeof window !== 'undefined' && window.gsap) {
+                window.gsap.fromTo(box, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' });
+                window.gsap.fromTo('.trc-section', { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.25, stagger: 0.06, ease: 'power2.out' });
             }
             const modal = document.getElementById('end-modal');
             if (modal) {
                 setTimeout(() => {
-                    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    if (box.isConnected && typeof box.scrollIntoView === 'function') {
+                        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
                 }, 80);
             }
         } else {
@@ -38,16 +50,18 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
     }
 
     function renderTacticalReportCard(engine, currentLang, I18N, res, telemetry) {
+        if (typeof document === 'undefined') return;
         const coachBox = document.getElementById('end-coach-box');
         if (!coachBox) return;
 
-        let t = I18N[currentLang] || I18N.en;
+        let t = (I18N && I18N[currentLang]) || (I18N && I18N.en) || {};
         let isHi = (currentLang === 'hi');
         let titleEl = document.getElementById('end-coach-title');
         if (titleEl) titleEl.innerText = isHi ? 'AI सामरिक रिपोर्ट कार्ड' : 'AI Tactical Report Card';
 
         // Overall Grade Badge
-        let grade = (res && res.overallGrade) ? res.overallGrade : (telemetry && telemetry.overallGrade ? telemetry.overallGrade : (engine.roundSuccess ? 'A-' : 'C+'));
+        let rawGrade = (res && res.overallGrade) ? res.overallGrade : (telemetry && telemetry.overallGrade ? telemetry.overallGrade : (engine && engine.roundSuccess ? 'A-' : 'C+'));
+        let grade = String(rawGrade || 'C+');
         let gradeEl = document.getElementById('end-coach-grade-badge');
         if (gradeEl) {
             gradeEl.innerText = grade;
@@ -61,33 +75,35 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
         // 1. Phase 1 Bidding Section
         let bData = (res && res.biddingVerdict && res.biddingVerdict.summary) 
             ? res.biddingVerdict 
-            : (telemetry ? telemetry.bidding_audit : {});
+            : ((telemetry && telemetry.bidding_audit) ? telemetry.bidding_audit : {});
         let bRatingEl = document.getElementById('trc-bidding-pill');
-        let bRating = (bData && bData.rating) ? bData.rating : ((telemetry && telemetry.bidding_audit) ? telemetry.bidding_audit.rating : 'Optimal');
+        let bRating = String((bData && bData.rating) ? bData.rating : ((telemetry && telemetry.bidding_audit && telemetry.bidding_audit.rating) ? telemetry.bidding_audit.rating : 'Optimal'));
         if (bRatingEl) {
             bRatingEl.innerText = bRating;
             bRatingEl.className = 'trc-pill ' + (bRating.includes('Optimal') || bRating.includes('उत्कृष्ट') ? 'pill-optimal' : ((bRating.includes('Overbid') || bRating.includes('जोखिम')) ? 'pill-drop' : 'pill-warn'));
         }
 
-        let d1Cards = (telemetry && telemetry.event_log && telemetry.event_log.bidding && telemetry.event_log.bidding.humanDeal1 && telemetry.event_log.bidding.humanDeal1.length) 
+        let d1Cards = (telemetry && telemetry.event_log && telemetry.event_log.bidding && Array.isArray(telemetry.event_log.bidding.humanDeal1) && telemetry.event_log.bidding.humanDeal1.length) 
             ? telemetry.event_log.bidding.humanDeal1 
-            : ((telemetry && telemetry.bidding_audit && telemetry.bidding_audit.deal1_cards && telemetry.bidding_audit.deal1_cards.length) 
+            : ((telemetry && telemetry.bidding_audit && Array.isArray(telemetry.bidding_audit.deal1_cards) && telemetry.bidding_audit.deal1_cards.length) 
                 ? telemetry.bidding_audit.deal1_cards 
                 : []);
 
         let bCardsEl = document.getElementById('trc-bidding-cards');
         if (bCardsEl) {
-            bCardsEl.innerHTML = d1Cards.map(cStr => {
+            bCardsEl.innerHTML = d1Cards.filter(c => typeof c === 'string' && c.length >= 2).map(cStr => {
                 let rank = cStr.slice(0, -1);
                 let suit = cStr.slice(-1);
                 let isRed = (suit === '♥' || suit === '♦');
                 let cardPts = (rank === 'J' ? 3 : (rank === '9' ? 2 : ((rank === 'A' || rank === '10') ? 1 : 0)));
-                return `<div class="trc-mini-card ${isRed ? 'red' : 'black'}" title="${cardPts} pt${cardPts !== 1 ? 's' : ''}">${rank}${suit} <span style="font-size:0.55rem; color:#94a3b8; margin-left:2px;">(${cardPts})</span></div>`;
+                let safeRank = escapeHtml(rank);
+                let safeSuit = escapeHtml(suit);
+                return `<div class="trc-mini-card ${isRed ? 'red' : 'black'}" title="${cardPts} pt${cardPts !== 1 ? 's' : ''}">${safeRank}${safeSuit} <span style="font-size:0.55rem; color:#94a3b8; margin-left:2px;">(${cardPts})</span></div>`;
             }).join('');
         }
 
         let bSumEl = document.getElementById('trc-bidding-summary');
-        let bSummary = (bData && bData.summary) ? bData.summary : ((telemetry && telemetry.bidding_audit) ? telemetry.bidding_audit.summary : '');
+        let bSummary = (bData && typeof bData.summary === 'string') ? bData.summary : ((telemetry && telemetry.bidding_audit && typeof telemetry.bidding_audit.summary === 'string') ? telemetry.bidding_audit.summary : '');
         if (!bSummary || !bSummary.trim()) {
             bSummary = isHi 
                 ? 'अनुशासित रक्षात्मक खेल: शुरुआती चालों में पत्तों को सुरक्षित रखकर टीम के लिए मजबूत आधार तैयार किया गया।'
@@ -98,30 +114,30 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
         // 2. Turning Point Section
         let tpData = (res && res.turningPointTrick && res.turningPointTrick.trickNumber) 
             ? res.turningPointTrick 
-            : (telemetry ? telemetry.turning_point : {});
-        let tpTrickNum = tpData.trickNumber || (telemetry && telemetry.turning_point ? telemetry.turning_point.trickNumber : 1);
+            : ((telemetry && telemetry.turning_point) ? telemetry.turning_point : {});
+        let tpTrickNum = (tpData && tpData.trickNumber) || (telemetry && telemetry.turning_point ? telemetry.turning_point.trickNumber : 1) || 1;
         let tpTitleEl = document.getElementById('trc-tp-title');
         if (tpTitleEl) {
             tpTitleEl.innerText = isHi ? `⚡ निर्णायक मोड़: ट्रिक ${tpTrickNum}` : `⚡ INFLECTION POINT: TRICK ${tpTrickNum}`;
         }
         let tpDropEl = document.getElementById('trc-tp-drop-badge');
         if (tpDropEl) {
-            let dropText = tpData.winProbDrop ? `${tpData.winProbDrop} Pace` : '0% Pace';
+            let dropText = (tpData && tpData.winProbDrop) ? `${tpData.winProbDrop} Pace` : '0% Pace';
             tpDropEl.innerText = dropText;
         }
 
-        let cardPlayedStr = tpData.cardPlayed || (telemetry && telemetry.turning_point ? telemetry.turning_point.cardPlayed : '') || '';
-        let optimalCardStr = tpData.optimalCard || (telemetry && telemetry.turning_point ? telemetry.turning_point.optimalCard : '') || cardPlayedStr;
+        let cardPlayedStr = (tpData && typeof tpData.cardPlayed === 'string' ? tpData.cardPlayed : '') || (telemetry && telemetry.turning_point && typeof telemetry.turning_point.cardPlayed === 'string' ? telemetry.turning_point.cardPlayed : '') || '';
+        let optimalCardStr = (tpData && typeof tpData.optimalCard === 'string' ? tpData.optimalCard : '') || (telemetry && telemetry.turning_point && typeof telemetry.turning_point.optimalCard === 'string' ? telemetry.turning_point.optimalCard : '') || cardPlayedStr;
 
         let playedEl = document.getElementById('trc-played-card');
         if (playedEl) {
-            if (cardPlayedStr) {
+            if (cardPlayedStr.length >= 2) {
                 let rank = cardPlayedStr.slice(0, -1);
                 let suit = cardPlayedStr.slice(-1);
                 let isRed = (suit === '♥' || suit === '♦');
                 let pts = (rank === 'J' ? 3 : (rank === '9' ? 2 : ((rank === 'A' || rank === '10') ? 1 : 0)));
                 playedEl.className = `trc-mini-card ${isRed ? 'red' : 'black'}`;
-                playedEl.innerHTML = `${rank}${suit} <span style="font-size:0.55rem; color:#94a3b8; margin-left:2px;">(${pts}p)</span>`;
+                playedEl.innerHTML = `${escapeHtml(rank)}${escapeHtml(suit)} <span style="font-size:0.55rem; color:#94a3b8; margin-left:2px;">(${pts}p)</span>`;
                 playedEl.style.display = 'inline-flex';
             } else {
                 playedEl.style.display = 'none';
@@ -130,13 +146,13 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
 
         let optEl = document.getElementById('trc-optimal-card');
         if (optEl) {
-            if (optimalCardStr) {
+            if (optimalCardStr.length >= 2) {
                 let rank = optimalCardStr.slice(0, -1);
                 let suit = optimalCardStr.slice(-1);
                 let isRed = (suit === '♥' || suit === '♦');
                 let pts = (rank === 'J' ? 3 : (rank === '9' ? 2 : ((rank === 'A' || rank === '10') ? 1 : 0)));
                 optEl.className = `trc-mini-card ${isRed ? 'red' : 'black'}`;
-                optEl.innerHTML = `${rank}${suit} <span style="font-size:0.55rem; color:#94a3b8; margin-left:2px;">(${pts}p)</span>`;
+                optEl.innerHTML = `${escapeHtml(rank)}${escapeHtml(suit)} <span style="font-size:0.55rem; color:#94a3b8; margin-left:2px;">(${pts}p)</span>`;
                 optEl.style.display = 'inline-flex';
             } else {
                 optEl.style.display = 'none';
@@ -144,9 +160,9 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
         }
 
         let tpExpEl = document.getElementById('trc-tp-explanation');
-        let tpExplanation = (tpData && tpData.explanation && tpData.explanation.trim()) 
+        let tpExplanation = (tpData && typeof tpData.explanation === 'string' && tpData.explanation.trim()) 
             ? tpData.explanation 
-            : ((telemetry && telemetry.turning_point && telemetry.turning_point.explanation) ? telemetry.turning_point.explanation : '');
+            : ((telemetry && telemetry.turning_point && typeof telemetry.turning_point.explanation === 'string') ? telemetry.turning_point.explanation : '');
         if (!tpExplanation || !tpExplanation.trim()) {
             tpExplanation = isHi
                 ? `ट्रिक ${tpTrickNum} इस राउंड की निर्णायक चाल रही जहाँ अंक और चाल का नियंत्रण तय हुआ।`
@@ -157,17 +173,19 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
         // 3. Partner Synergy
         let synData = (res && res.partnerSynergy && res.partnerSynergy.note) 
             ? res.partnerSynergy 
-            : (telemetry ? telemetry.partner_synergy : {});
+            : ((telemetry && telemetry.partner_synergy) ? telemetry.partner_synergy : {});
         let synScoreEl = document.getElementById('trc-synergy-score');
         let synBarEl = document.getElementById('trc-synergy-bar');
         let synNoteEl = document.getElementById('trc-synergy-note');
-        let score = (synData && synData.score !== undefined) ? synData.score : ((telemetry && telemetry.partner_synergy) ? telemetry.partner_synergy.score : 70);
+        let rawScore = (synData && synData.score !== undefined) ? synData.score : ((telemetry && telemetry.partner_synergy && telemetry.partner_synergy.score !== undefined) ? telemetry.partner_synergy.score : 70);
+        let parsedScore = Number(rawScore);
+        let score = Number.isFinite(parsedScore) ? Math.max(0, Math.min(100, Math.round(parsedScore))) : 70;
         
         let synPill = score >= 80 ? (isHi ? '🌟 उत्कृष्ट तालमेल' : '🌟 High Synergy') : (score >= 60 ? (isHi ? '🤝 मजबूत साझेदारी' : '🤝 Solid Teamwork') : (isHi ? '⚠️ तालमेल की कमी' : '⚠️ Coordination Gap'));
-        if (synScoreEl) synScoreEl.innerHTML = `${score}% <span style="font-size:0.58rem; color:#94a3b8; font-weight:600; margin-left:4px;">(${synPill})</span>`;
+        if (synScoreEl) synScoreEl.innerHTML = `${score}% <span style="font-size:0.58rem; color:#94a3b8; font-weight:600; margin-left:4px;">(${escapeHtml(synPill)})</span>`;
         if (synBarEl) synBarEl.style.width = `${score}%`;
         
-        let synNote = (synData && synData.note) ? synData.note : ((telemetry && telemetry.partner_synergy) ? telemetry.partner_synergy.note : '');
+        let synNote = (synData && typeof synData.note === 'string') ? synData.note : ((telemetry && telemetry.partner_synergy && typeof telemetry.partner_synergy.note === 'string') ? telemetry.partner_synergy.note : '');
         if (!synNote || !synNote.trim()) {
             synNote = isHi
                 ? 'विंगमैन (नॉर्थ) के साथ तालमेल संतुलित रहा; अहम मौकों पर बड़े पत्तों का संरक्षण हुआ।'
@@ -182,15 +200,17 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
 
 // --- Toast notifications ---
 function showGameToast(msg, durationMs) {
-    durationMs = durationMs || 2200;
+    if (typeof document === 'undefined' || msg == null) return;
+    durationMs = (Number.isFinite(Number(durationMs)) && Number(durationMs) > 0) ? Number(durationMs) : 2200;
     var container = document.getElementById('game-toast-container');
     if (!container) return;
     var toast = document.createElement('div');
     toast.className = 'game-toast';
-    toast.innerHTML = msg;
+    toast.innerHTML = String(msg);
     container.appendChild(toast);
-    requestAnimationFrame(function() {
-        requestAnimationFrame(function() { toast.classList.add('show'); });
+    var raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : function(cb) { return setTimeout(cb, 16); };
+    raf(function() {
+        raf(function() { toast.classList.add('show'); });
     });
     setTimeout(function() {
         toast.classList.add('hiding');

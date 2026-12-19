@@ -16,6 +16,70 @@ import { I18N, currentLang } from '../ui/i18n.js';
 import { updateTableSpeedUI } from '../ui/settings.js';
 import { showGameToast } from '../ui/TacticalModal.js';
 
+let pendingPartnerRequestTarget = -1;
+let incomingPartnerRequestFromSeat = -1;
+let pendingPartnerRequests = {}; // host-side map: toSeat -> fromSeat
+let reconnectTimer = null;
+const VALID_SUITS = ['♥', '♦', '♣', '♠'];
+
+function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, ch => (
+        ch === '&' ? '&amp;' :
+        ch === '<' ? '&lt;' :
+        ch === '>' ? '&gt;' :
+        ch === '"' ? '&quot;' : '&#39;'
+    ));
+}
+
+function sanitizeDisplayName(name, fallback) {
+    const cleaned = String(name ?? '').replace(/[\r\n\t]/g, ' ').trim().slice(0, 24);
+    return cleaned || fallback;
+}
+
+function isValidPlayerSeat(seat) {
+    return Number.isInteger(seat) && seat >= 0 && seat < 4;
+}
+
+function isValidSpeedMultiplier(val) {
+    return typeof val === 'number' && Number.isFinite(val) && val >= 0.25 && val <= 4;
+}
+
+function safeSend(conn, msgObj) {
+    if (!conn || typeof conn.send !== 'function') return false;
+    if (conn.open === false) return false;
+    try {
+        conn.send(JSON.stringify(msgObj));
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+function clearReconnectTimer() {
+    if (reconnectTimer !== null) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+    }
+}
+
+function clearPartnerRequestsForSeat(seat) {
+    delete pendingPartnerRequests[seat];
+    for (const toKey in pendingPartnerRequests) {
+        if (pendingPartnerRequests[toKey] === seat) {
+            delete pendingPartnerRequests[toKey];
+        }
+    }
+}
+
+function getRoomParamFromUrl() {
+    if (typeof window === 'undefined' || !window.location) return null;
+    try {
+        return new URLSearchParams(window.location.search).get('room');
+    } catch (e) {
+        return null;
+    }
+}
+
 function getTeamDisplayName(teamNum) {
     let s1 = (teamNum === 1) ? 0 : 1;
     let s2 = (teamNum === 1) ? 2 : 3;
@@ -47,10 +111,10 @@ function renderLobbyRoster() {
     let t1Name = getTeamDisplayName(1);
     let t2Name = getTeamDisplayName(2);
     let hSeat = (typeof hostSeat !== 'undefined') ? hostSeat : 0;
-    let hostName = playerCustomNames[hSeat] || COMPASS_FULL[hSeat];
+    let hostName = escapeHtml(playerCustomNames[hSeat] || COMPASS_FULL[hSeat]);
 
     let myPartnerSeat = (mySeat === 0) ? 2 : (mySeat === 2 ? 0 : (mySeat === 1 ? 3 : 1));
-    let partnerName = playerCustomNames[myPartnerSeat] || COMPASS_FULL[myPartnerSeat];
+    let partnerName = escapeHtml(playerCustomNames[myPartnerSeat] || COMPASS_FULL[myPartnerSeat]);
     let isPartnerHuman = humanSeats.includes(myPartnerSeat);
 
     // Swap options: other humans in the room who are NOT currently my partner and NOT myself
@@ -107,7 +171,7 @@ function renderLobbyRoster() {
         let isMe = (mySeat === s);
         let isHst = (s === hSeat);
         let dir = COMPASS_FULL[s];
-        let pName = isHuman ? (playerCustomNames[s] || dir) : `${dir} Bot`;
+        let pName = escapeHtml(isHuman ? (playerCustomNames[s] || dir) : `${dir} Bot`);
 
         return `
             <div class="lobby-player-slot ${isMe ? 'me' : ''} ${isHst ? 'is-host' : ''}">
@@ -124,9 +188,10 @@ function renderLobbyRoster() {
         `;
     }
 
+    let safeRoom = escapeHtml(currentRoom);
     let roleBadge = isHost 
-        ? `👑 You are Host (<span style="color:var(--gold-bright); font-weight:800;">${currentRoom}</span>)`
-        : `Connected • 👑 Host: <b>${hostName}</b> (<span style="color:var(--gold-bright); font-weight:800;">${currentRoom}</span>)`;
+        ? `👑 You are Host (<span style="color:var(--gold-bright); font-weight:800;">${safeRoom}</span>)`
+        : `Connected • 👑 Host: <b>${hostName}</b> (<span style="color:var(--gold-bright); font-weight:800;">${safeRoom}</span>)`;
 
     lobbyStatus.innerHTML = `
         <div class="lobby-roster-card">
@@ -136,12 +201,12 @@ function renderLobbyRoster() {
             </div>
             <div class="lobby-teams-grid">
                 <div class="lobby-team-column team1">
-                    <div class="lobby-team-title">${t1Name}</div>
+                    <div class="lobby-team-title">${escapeHtml(t1Name)}</div>
                     ${renderSlot(0)}
                     ${renderSlot(2)}
                 </div>
                 <div class="lobby-team-column team2">
-                    <div class="lobby-team-title">${t2Name}</div>
+                    <div class="lobby-team-title">${escapeHtml(t2Name)}</div>
                     ${renderSlot(1)}
                     ${renderSlot(3)}
                 </div>
@@ -182,8 +247,8 @@ function openPartnerChangeModal() {
     list.innerHTML = swapOptions.map(opt => `
         <div class="partner-candidate-btn" onclick="sendPartnerRequest(${opt.seat})">
             <div style="text-align:left;">
-                <div style="font-weight:800; color:#fff; font-size:0.85rem;">👤 ${opt.name}</div>
-                <div style="font-size:0.7rem; color:#94a3b8;">🧭 ${opt.dir} ${opt.isHost ? '• 👑 Host' : ''}</div>
+                <div style="font-weight:800; color:#fff; font-size:0.85rem;">👤 ${escapeHtml(opt.name)}</div>
+                <div style="font-size:0.7rem; color:#94a3b8;">🧭 ${escapeHtml(opt.dir)} ${opt.isHost ? '• 👑 Host' : ''}</div>
             </div>
             <div style="font-size:0.72rem; color:var(--gold-bright); font-weight:800;">Request 🤝</div>
         </div>
@@ -198,11 +263,12 @@ function closePartnerChangeModal() {
 }
 
 function sendPartnerRequest(targetSeat) {
+    if (!isValidPlayerSeat(targetSeat) || !isValidPlayerSeat(mySeat) || targetSeat === mySeat) return;
     closePartnerChangeModal();
     closePartnerRejectedModal();
     pendingPartnerRequestTarget = targetSeat;
 
-    let targetName = playerCustomNames[targetSeat] || COMPASS_FULL[targetSeat];
+    let targetName = escapeHtml(playerCustomNames[targetSeat] || COMPASS_FULL[targetSeat]);
     let notice = document.getElementById('partner-pending-notice');
     if (notice) {
         notice.innerHTML = `
@@ -255,15 +321,18 @@ function showIncomingPartnerRequestModal(data) {
     playSound('deal');
     triggerHaptic('turn');
 
-    textEl.innerHTML = `<b>${data.fromName}</b> (${data.fromDir}) wants to pair up with you on the same team!`;
+    incomingPartnerRequestFromSeat = data.fromSeat;
+    textEl.innerHTML = `<b>${escapeHtml(data.fromName)}</b> (${escapeHtml(data.fromDir)}) wants to pair up with you on the same team!`;
 
     acceptBtn.onclick = () => {
         modal.style.display = 'none';
+        incomingPartnerRequestFromSeat = -1;
         respondToPartnerRequest(data.fromSeat, true);
     };
 
     declineBtn.onclick = () => {
         modal.style.display = 'none';
+        incomingPartnerRequestFromSeat = -1;
         respondToPartnerRequest(data.fromSeat, false);
     };
 
@@ -271,8 +340,12 @@ function showIncomingPartnerRequestModal(data) {
 }
 
 function closeIncomingPartnerModalIfAny(fromSeat) {
+    if (fromSeat !== undefined && incomingPartnerRequestFromSeat !== -1 && incomingPartnerRequestFromSeat !== fromSeat) {
+        return;
+    }
     const modal = document.getElementById('partner-request-incoming-modal');
     if (modal) modal.style.display = 'none';
+    incomingPartnerRequestFromSeat = -1;
 }
 
 function respondToPartnerRequest(fromSeat, accepted) {
@@ -301,7 +374,7 @@ function showPartnerRejectedModal(responderName, responderSeat) {
     const askOtherBtn = document.getElementById('partner-ask-other-btn');
     if (!modal || !textEl) return;
 
-    textEl.innerHTML = `<b>${responderName}</b> declined the partner change request.<br>Would you like to ask again, choose someone else, or continue?`;
+    textEl.innerHTML = `<b>${escapeHtml(responderName)}</b> declined the partner change request.<br>Would you like to ask again, choose someone else, or continue?`;
 
     if (retryBtn) {
         retryBtn.onclick = () => {
@@ -329,6 +402,7 @@ function handlePartnerResolvedLocal(data) {
     let notice = document.getElementById('partner-pending-notice');
     if (notice) notice.style.display = 'none';
 
+    incomingPartnerRequestFromSeat = -1;
     const incModal = document.getElementById('partner-request-incoming-modal');
     if (incModal) incModal.style.display = 'none';
     closePartnerChangeModal();
@@ -344,13 +418,26 @@ function handlePartnerResolvedLocal(data) {
 }
 
 function handleHostPartnerRequest(data) {
-    if (data.toSeat === mySeat) {
-        showIncomingPartnerRequestModal(data);
+    if (typeof game !== 'undefined' && game && game.phase && game.phase !== 'LOBBY') return;
+    if (!isValidPlayerSeat(data.fromSeat) || !isValidPlayerSeat(data.toSeat) || data.fromSeat === data.toSeat) return;
+    if (!humanSeats.includes(data.fromSeat) || !humanSeats.includes(data.toSeat)) return;
+
+    const cleanData = {
+        type: 'PARTNER_REQUEST',
+        fromSeat: data.fromSeat,
+        toSeat: data.toSeat,
+        fromName: sanitizeDisplayName(playerCustomNames[data.fromSeat] || data.fromName, COMPASS_FULL[data.fromSeat]),
+        fromDir: COMPASS_FULL[data.fromSeat]
+    };
+    pendingPartnerRequests[cleanData.toSeat] = cleanData.fromSeat;
+
+    if (cleanData.toSeat === mySeat) {
+        showIncomingPartnerRequestModal(cleanData);
     } else {
         for (let connId in clientConns) {
             let conn = clientConns[connId];
-            if (conn && conn.seat === data.toSeat) {
-                conn.send(JSON.stringify(data));
+            if (conn && conn.seat === cleanData.toSeat) {
+                safeSend(conn, cleanData);
                 break;
             }
         }
@@ -358,13 +445,17 @@ function handleHostPartnerRequest(data) {
 }
 
 function handleHostCancelPartnerRequest(data) {
+    if (!isValidPlayerSeat(data.fromSeat) || !isValidPlayerSeat(data.toSeat)) return;
+    if (pendingPartnerRequests[data.toSeat] !== data.fromSeat) return;
+    delete pendingPartnerRequests[data.toSeat];
+
     if (data.toSeat === mySeat) {
         closeIncomingPartnerModalIfAny(data.fromSeat);
     } else {
         for (let connId in clientConns) {
             let conn = clientConns[connId];
             if (conn && conn.seat === data.toSeat) {
-                conn.send(JSON.stringify(data));
+                safeSend(conn, { type: 'CANCEL_PARTNER_REQUEST', fromSeat: data.fromSeat, toSeat: data.toSeat });
                 break;
             }
         }
@@ -372,15 +463,23 @@ function handleHostCancelPartnerRequest(data) {
 }
 
 function handleHostPartnerResponse(data) {
+    if (typeof game !== 'undefined' && game && game.phase && game.phase !== 'LOBBY') return;
     let fromSeat = data.fromSeat;
     let responderSeat = data.responderSeat;
+    if (!isValidPlayerSeat(fromSeat) || !isValidPlayerSeat(responderSeat) || fromSeat === responderSeat) return;
+    if (pendingPartnerRequests[responderSeat] !== fromSeat) return;
+    delete pendingPartnerRequests[responderSeat];
+
     let accepted = !!data.accepted;
-    let responderName = data.responderName || playerCustomNames[responderSeat] || COMPASS_FULL[responderSeat];
-    let fromName = playerCustomNames[fromSeat] || COMPASS_FULL[fromSeat];
+    let responderName = sanitizeDisplayName(playerCustomNames[responderSeat] || data.responderName, COMPASS_FULL[responderSeat]);
+    let fromName = sanitizeDisplayName(playerCustomNames[fromSeat], COMPASS_FULL[fromSeat]);
 
     if (accepted) {
+        if (!humanSeats.includes(fromSeat) || !humanSeats.includes(responderSeat)) return;
         // Swap requester's current partner seat with the responder's seat
         let reqPartnerSeat = (fromSeat === 0) ? 2 : (fromSeat === 2 ? 0 : (fromSeat === 1 ? 3 : 1));
+        if (reqPartnerSeat === responderSeat) return;
+        pendingPartnerRequests = {};
         executeSeatSwap(reqPartnerSeat, responderSeat);
 
         let resolvedMsg = {
@@ -406,7 +505,7 @@ function handleHostPartnerResponse(data) {
             for (let connId in clientConns) {
                 let conn = clientConns[connId];
                 if (conn && conn.seat === fromSeat) {
-                    conn.send(JSON.stringify(rejMsg));
+                    safeSend(conn, rejMsg);
                     break;
                 }
             }
@@ -415,7 +514,7 @@ function handleHostPartnerResponse(data) {
 }
 
 function executeSeatSwap(seatA, seatB) {
-    if (seatA === seatB) return;
+    if (!isValidPlayerSeat(seatA) || !isValidPlayerSeat(seatB) || seatA === seatB) return;
     // 1. Swap in playerCustomNames
     let tmpName = playerCustomNames[seatA];
     playerCustomNames[seatA] = playerCustomNames[seatB];
@@ -430,28 +529,37 @@ function executeSeatSwap(seatA, seatB) {
     seatPlayerIds[seatA] = seatPlayerIds[seatB];
     seatPlayerIds[seatB] = tmpPid;
 
-    // 3. Swap in humanSeats
+    // 3. Swap in autoPlaySeats & consecutiveTimeouts
+    let tmpAuto = autoPlaySeats[seatA];
+    autoPlaySeats[seatA] = autoPlaySeats[seatB];
+    autoPlaySeats[seatB] = tmpAuto;
+
+    let tmpTo = consecutiveTimeouts[seatA];
+    consecutiveTimeouts[seatA] = consecutiveTimeouts[seatB];
+    consecutiveTimeouts[seatB] = tmpTo;
+
+    // 4. Swap in humanSeats
     let hasA = humanSeats.includes(seatA);
     let hasB = humanSeats.includes(seatB);
     humanSeats = humanSeats.filter(s => s !== seatA && s !== seatB);
     if (hasA) humanSeats.push(seatB);
     if (hasB) humanSeats.push(seatA);
-    humanSeats.sort();
+    humanSeats.sort((a, b) => a - b);
 
-    // 4. Update hostSeat if either seat is hostSeat
+    // 5. Update hostSeat if either seat is hostSeat
     if (hostSeat === seatA) hostSeat = seatB;
     else if (hostSeat === seatB) hostSeat = seatA;
 
-    // 5. Update client connections
+    // 6. Update client connections
     for (let connId in clientConns) {
         let conn = clientConns[connId];
         if (!conn) continue;
         if (conn.seat === seatA) {
             conn.seat = seatB;
-            conn.send(JSON.stringify({ type: 'ASSIGN_SEAT', seat: seatB, playerNames: playerCustomNames, humanSeats: humanSeats, hostSeat: hostSeat }));
+            safeSend(conn, { type: 'ASSIGN_SEAT', seat: seatB, playerNames: playerCustomNames, humanSeats: humanSeats, hostSeat: hostSeat, autoPlaySeats: autoPlaySeats });
         } else if (conn.seat === seatB) {
             conn.seat = seatA;
-            conn.send(JSON.stringify({ type: 'ASSIGN_SEAT', seat: seatA, playerNames: playerCustomNames, humanSeats: humanSeats, hostSeat: hostSeat }));
+            safeSend(conn, { type: 'ASSIGN_SEAT', seat: seatA, playerNames: playerCustomNames, humanSeats: humanSeats, hostSeat: hostSeat, autoPlaySeats: autoPlaySeats });
         }
     }
 
@@ -501,7 +609,7 @@ function updateTopCompassBar() {
             if (shareBtn) shareBtn.style.display = 'none';
             let isMobile = (typeof window !== 'undefined' && window.innerWidth <= 600);
             let seatText = isMobile ? `${dirShort} (T${teamNum})` : `${dirName} • Team ${teamNum}`;
-            roleEl.innerHTML = `<span>🧭</span> <span style="font-weight:800;">${selfName}</span> &bull; <span>${seatText}</span>`;
+            roleEl.innerHTML = `<span>🧭</span> <span style="font-weight:800;">${escapeHtml(selfName)}</span> &bull; <span>${escapeHtml(seatText)}</span>`;
         } else {
             if (shareBtn) shareBtn.style.display = 'inline-flex';
             if (seatIdx === 99) {
@@ -509,7 +617,7 @@ function updateTopCompassBar() {
             } else {
                 let isMobile = (typeof window !== 'undefined' && window.innerWidth <= 600);
                 let seatText = isMobile ? `${dirShort} (T${teamNum})` : `${dirName} • Team ${teamNum}`;
-                roleEl.innerHTML = `<span>🧭</span> <span style="font-weight:800;">${selfName}</span> &bull; <span>${seatText}</span>`;
+                roleEl.innerHTML = `<span>🧭</span> <span style="font-weight:800;">${escapeHtml(selfName)}</span> &bull; <span>${escapeHtml(seatText)}</span>`;
             }
         }
     }
@@ -572,21 +680,28 @@ function broadcastNetMessage(msgObj) {
 }
 
 function joinNetworkGame(selectedMode, forceRole = null) {
-    gameMode = 'multi'; viewMode = 'FULL';
-    
-    myNickname = document.getElementById('player-name-input').value.trim() || ("Player" + Math.floor(Math.random()*90+10));
-    let roomIn = document.getElementById('room-code-input').value.trim().toUpperCase();
+    gameMode = 'multi'; viewMode = (typeof window !== 'undefined' && window.viewMode === 'BOARD') ? 'BOARD' : 'FULL';
+
+    const nameEl = document.getElementById('player-name-input');
+    const roomEl = document.getElementById('room-code-input');
+    const menuSections = document.getElementById('menu-sections');
+    const lobbyStatus = document.getElementById('lobby-status');
+    const compassBar = document.getElementById('compass-bar');
+
+    myNickname = sanitizeDisplayName(nameEl ? nameEl.value : '', "Player" + Math.floor(Math.random()*90+10));
+    let roomIn = roomEl ? roomEl.value.trim().toUpperCase() : '';
     if (!roomIn) {
         roomIn = generateRandomRoom();
-        document.getElementById('room-code-input').value = roomIn;
+        if (roomEl) roomEl.value = roomIn;
     }
     currentRoom = getCleanRoomId(roomIn);
 
-    document.getElementById('menu-sections').style.display = 'none';
-    const lobbyStatus = document.getElementById('lobby-status');
-    lobbyStatus.style.display = 'block';
-    lobbyStatus.innerHTML = `Connecting to Royal Room <b style="color:var(--gold-bright)">${currentRoom}</b>...`;
-    document.getElementById('compass-bar').style.display = 'flex';
+    if (menuSections) menuSections.style.display = 'none';
+    if (lobbyStatus) {
+        lobbyStatus.style.display = 'block';
+        lobbyStatus.innerHTML = `Connecting to Royal Room <b style="color:var(--gold-bright)">${escapeHtml(currentRoom)}</b>...`;
+    }
+    if (compassBar) compassBar.style.display = 'flex';
 
     if (forceRole === 'HOST') {
         becomeRoomHost();
@@ -594,7 +709,7 @@ function joinNetworkGame(selectedMode, forceRole = null) {
         connectAsClient();
     } else {
         // Auto-detect role: If URL had a room query parameter, join as client; else try claiming host
-        if (urlParams.get('room')) {
+        if (getRoomParamFromUrl()) {
             connectAsClient();
         } else {
             tryClaimHostThenClient();
@@ -603,11 +718,18 @@ function joinNetworkGame(selectedMode, forceRole = null) {
 }
 
 function tryClaimHostThenClient() {
+    clearReconnectTimer();
     const hostPeerId = `royal28-room-${currentRoom}-host`;
     const lobbyStatus = document.getElementById('lobby-status');
-    lobbyStatus.innerHTML = `Setting up Royal Room <b style="color:var(--gold-bright)">${currentRoom}</b>...`;
+    if (lobbyStatus) {
+        lobbyStatus.innerHTML = `Setting up Royal Room <b style="color:var(--gold-bright)">${escapeHtml(currentRoom)}</b>...`;
+    }
 
-    peer = new Peer(hostPeerId, {
+    if (peer) {
+        try { peer.destroy(); } catch(e) {}
+    }
+
+    const currentPeer = new Peer(hostPeerId, {
         debug: 1,
         config: {
             iceServers: [
@@ -616,33 +738,44 @@ function tryClaimHostThenClient() {
             ]
         }
     });
+    peer = currentPeer;
 
     let claimedAsHost = false;
 
-    peer.on('open', (id) => {
+    currentPeer.on('open', (id) => {
+        if (peer !== currentPeer) return;
         claimedAsHost = true;
         setupHostRole();
     });
 
-    peer.on('error', (err) => {
+    currentPeer.on('error', (err) => {
+        if (peer !== currentPeer) return;
         if (!claimedAsHost) {
-            try { peer.destroy(); } catch(e) {}
+            try { currentPeer.destroy(); } catch(e) {}
+            if (peer === currentPeer) peer = null;
             connectAsClient();
         }
     });
 }
 
 function connectAsClient() {
+    clearReconnectTimer();
+    if (!currentRoom) return;
     const hostPeerId = `royal28-room-${currentRoom}-host`;
     const myClientPeerId = `royal28-room-${currentRoom}-c-${myClientId}`;
     const lobbyStatus = document.getElementById('lobby-status');
-    lobbyStatus.innerHTML = `Connecting to Host in Room <b style="color:var(--gold-bright)">${currentRoom}</b>...`;
-
-    if (peer) {
-        try { peer.destroy(); } catch(e) {}
+    if (lobbyStatus) {
+        lobbyStatus.innerHTML = `Connecting to Host in Room <b style="color:var(--gold-bright)">${escapeHtml(currentRoom)}</b>...`;
     }
 
-    peer = new Peer(myClientPeerId, {
+    if (peer) {
+        const oldPeer = peer;
+        peer = null;
+        hostConn = null;
+        try { oldPeer.destroy(); } catch(e) {}
+    }
+
+    const currentPeer = new Peer(myClientPeerId, {
         debug: 1,
         config: {
             iceServers: [
@@ -651,79 +784,97 @@ function connectAsClient() {
             ]
         }
     });
+    peer = currentPeer;
 
-    peer.on('open', (id) => {
-        hostConn = peer.connect(hostPeerId, { reliable: true });
+    currentPeer.on('open', (id) => {
+        if (peer !== currentPeer) return;
+        const currentConn = currentPeer.connect(hostPeerId, { reliable: true });
+        hostConn = currentConn;
 
-        hostConn.on('open', () => {
+        currentConn.on('open', () => {
+            if (peer !== currentPeer || hostConn !== currentConn) return;
             isHost = false;
-            lobbyStatus.innerText = 'Connected to Host! Requesting seat...';
+            if (lobbyStatus) lobbyStatus.innerText = 'Connected to Host! Requesting seat...';
             if (viewMode === 'BOARD') {
-                hostConn.send(JSON.stringify({ type: 'JOIN_BOARD', name: myNickname, clientId: myClientId }));
+                safeSend(currentConn, { type: 'JOIN_BOARD', name: myNickname, clientId: myClientId });
             } else {
-                let takeover = window._pendingTakeover;
+                let takeover = (typeof window !== 'undefined') ? window._pendingTakeover : null;
                 if (takeover && takeover.token) {
-                    hostConn.send(JSON.stringify({
+                    safeSend(currentConn, {
                         type: 'JOIN_PLAYER',
                         name: myNickname,
                         clientId: myClientId,
                         token: takeover.token,
                         takeoverSeat: takeover.seat,
                         isHandover: true
-                    }));
+                    });
                     window._pendingTakeover = null;
                 } else {
                     let sess = getOrCreateSessionToken(currentRoom);
-                    hostConn.send(JSON.stringify({ 
-                        type: 'JOIN_PLAYER', 
-                        name: myNickname, 
-                        clientId: myClientId, 
+                    safeSend(currentConn, {
+                        type: 'JOIN_PLAYER',
+                        name: myNickname,
+                        clientId: myClientId,
                         token: sess.token,
                         playerId: sess.playerId
-                    }));
+                    });
                 }
             }
         });
 
-        hostConn.on('data', (raw) => {
+        currentConn.on('data', (raw) => {
+            if (peer !== currentPeer || hostConn !== currentConn) return;
             try {
                 let data = (typeof raw === 'string') ? JSON.parse(raw) : raw;
-                handleIncomingNetworkMessage(hostConn, data);
+                handleIncomingNetworkMessage(currentConn, data);
             } catch(e) {}
         });
 
-        hostConn.on('close', () => {
+        currentConn.on('close', () => {
+            if (peer !== currentPeer || hostConn !== currentConn) return;
             console.warn("Connection to host closed, attempting auto-reconnect...");
-            if (game.phase && game.phase !== 'LOBBY') {
+            if (typeof game !== 'undefined' && game && game.phase && game.phase !== 'LOBBY') {
                 if (typeof showGameToast === 'function') {
                     showGameToast("⚠️ Reconnecting to Host...", 3000);
                 }
-                setTimeout(() => {
-                    if (gameMode === 'multi' && !isHost) {
+                clearReconnectTimer();
+                reconnectTimer = setTimeout(() => {
+                    reconnectTimer = null;
+                    if (gameMode === 'multi' && !isHost && currentRoom) {
                         connectAsClient();
                     }
                 }, 1000);
             } else {
                 const startScreen = document.getElementById('start-screen');
                 if (startScreen) startScreen.style.display = 'flex';
-                lobbyStatus.style.display = 'block';
-                lobbyStatus.innerHTML = `⚠️ Connection to Host lost.<br><button class="menu-btn primary-gold" onclick="location.reload()" style="margin-top:8px; justify-content:center;">🔄 Reconnect</button>`;
+                if (lobbyStatus) {
+                    lobbyStatus.style.display = 'block';
+                    lobbyStatus.innerHTML = `⚠️ Connection to Host lost.<br><button class="menu-btn primary-gold" onclick="location.reload()" style="margin-top:8px; justify-content:center;">🔄 Reconnect</button>`;
+                }
             }
         });
     });
 
-    peer.on('error', (err) => {
-        lobbyStatus.innerHTML = `Room <b>${currentRoom}</b> Host is not online.<br><button class="menu-btn primary-gold" style="margin-top:10px; justify-content:center;" onclick="becomeRoomHost()">👑 Click Here to Host Room ${currentRoom}</button>`;
+    currentPeer.on('error', (err) => {
+        if (peer !== currentPeer) return;
+        if (lobbyStatus) {
+            lobbyStatus.innerHTML = `Room <b>${escapeHtml(currentRoom)}</b> Host is not online.<br><button class="menu-btn primary-gold" style="margin-top:10px; justify-content:center;" onclick="becomeRoomHost()">👑 Click Here to Host Room ${escapeHtml(currentRoom)}</button>`;
+        }
     });
 }
 
 function becomeRoomHost() {
+    clearReconnectTimer();
+    if (!currentRoom) return;
     const hostPeerId = `royal28-room-${currentRoom}-host`;
     if (peer) {
-        try { peer.destroy(); } catch(e) {}
+        const oldPeer = peer;
+        peer = null;
+        hostConn = null;
+        try { oldPeer.destroy(); } catch(e) {}
     }
 
-    peer = new Peer(hostPeerId, {
+    const currentPeer = new Peer(hostPeerId, {
         debug: 1,
         config: {
             iceServers: [
@@ -732,12 +883,15 @@ function becomeRoomHost() {
             ]
         }
     });
+    peer = currentPeer;
 
-    peer.on('open', (id) => {
+    currentPeer.on('open', (id) => {
+        if (peer !== currentPeer) return;
         setupHostRole();
     });
 
-    peer.on('error', (err) => {
+    currentPeer.on('error', (err) => {
+        if (peer !== currentPeer) return;
         // If Host ID was just claimed by someone else, join as client
         connectAsClient();
     });
@@ -746,26 +900,37 @@ function becomeRoomHost() {
 function setupHostRole() {
     isHost = true;
     mySeat = (viewMode === 'BOARD') ? 99 : 0;
+    hostSeat = mySeat;
+    clientConns = {};
+    pendingPartnerRequests = {};
+
+    let sess = getOrCreateSessionToken(currentRoom);
     if (mySeat === 0) {
         humanSeats = [0];
         playerCustomNames[0] = myNickname;
+        seatSessionTokens[0] = sess.token;
+        seatPlayerIds[0] = sess.playerId;
+    } else {
+        humanSeats = [];
     }
 
-        let sess = getOrCreateSessionToken(currentRoom);
-    seatSessionTokens[0] = sess.token;
     updateTopCompassBar();
-    document.getElementById('host-controls').style.display = 'flex';
+    const hostControls = document.getElementById('host-controls');
+    if (hostControls) hostControls.style.display = 'flex';
     renderLobbyRoster();
 
     // Heartbeat: continuously synchronizes active match state to all connected peers (including ROUND_OVER)
     if (stateHeartbeatTimer) clearInterval(stateHeartbeatTimer);
     stateHeartbeatTimer = setInterval(() => {
-        if (isHost && game && game.phase && game.phase !== 'LOBBY') {
+        if (isHost && typeof game !== 'undefined' && game && game.phase && game.phase !== 'LOBBY' && typeof ui !== 'undefined' && ui) {
             ui.broadcastGameState();
         }
     }, 1000);
 
-    peer.on('connection', (conn) => {
+    const activePeer = peer;
+    if (!activePeer) return;
+    activePeer.on('connection', (conn) => {
+        if (peer !== activePeer) return;
         clientConns[conn.peer] = conn;
 
         conn.on('data', (raw) => {
@@ -776,64 +941,85 @@ function setupHostRole() {
         });
 
         conn.on('close', () => {
-            if (conn.seat !== undefined && conn.seat !== 99) {
-                if (!game.phase || game.phase === 'LOBBY') {
-                    // Pre-game lobby: remove seat assignment
-                    let idx = humanSeats.indexOf(conn.seat);
+            if (clientConns[conn.peer] === conn) {
+                delete clientConns[conn.peer];
+            }
+            const seat = conn.seat;
+            if (isValidPlayerSeat(seat)) {
+                // Ignore stale close events if another live connection already owns this seat
+                let seatStillConnected = false;
+                for (let cId in clientConns) {
+                    if (clientConns[cId] && clientConns[cId].seat === seat) {
+                        seatStillConnected = true;
+                        break;
+                    }
+                }
+                if (seatStillConnected || (isHost && mySeat === seat)) {
+                    return;
+                }
+
+                if (!game || !game.phase || game.phase === 'LOBBY') {
+                    // Pre-game lobby: remove seat assignment and cancel pending swaps for this seat
+                    clearPartnerRequestsForSeat(seat);
+                    let idx = humanSeats.indexOf(seat);
                     if (idx !== -1) humanSeats.splice(idx, 1);
-                    playerCustomNames[conn.seat] = COMPASS_SHORT[conn.seat];
+                    playerCustomNames[seat] = COMPASS_FULL[seat];
                     broadcastNetMessage({ type: 'SYNC_LOBBY', humanSeats: humanSeats, playerNames: playerCustomNames, hostSeat: hostSeat });
                     updateTopCompassBar();
                     renderLobbyRoster();
                 } else {
                     // In-game: player temporarily disconnected or locked screen!
                     // Put them into AI Auto-Sub immediately so the match continues smoothly
-                    autoPlaySeats[conn.seat] = true;
-                    ui.renderLog(`⚠️ ${playerCustomNames[conn.seat]} disconnected. AI Auto-Sub active.`);
-                    broadcastNetMessage({ type: 'SEAT_TAKEOVER', seat: conn.seat, autoPlay: true });
-                    
+                    autoPlaySeats[seat] = true;
+                    if (typeof ui !== 'undefined' && ui) {
+                        ui.renderLog(`⚠️ ${playerCustomNames[seat]} disconnected. AI Auto-Sub active.`);
+                    }
+                    broadcastNetMessage({ type: 'SEAT_TAKEOVER', seat: seat, autoPlay: true });
+
                     // If it is currently their turn, trigger an immediate auto-move with local bot
-                    if (game.currentTurn === conn.seat && !ui.animatingTrick) {
+                    if (game.currentTurn === seat && typeof ui !== 'undefined' && ui && !ui.animatingTrick) {
                         setTimeout(() => {
-                            if (game.currentTurn === conn.seat && autoPlaySeats[conn.seat]) {
-                                ui.executeAFKTimeoutMove(conn.seat);
+                            if (isHost && game && game.currentTurn === seat && autoPlaySeats[seat] && typeof ui !== 'undefined' && ui && !ui.animatingTrick) {
+                                ui.executeAFKTimeoutMove(seat);
                             }
                         }, 800);
                     }
                 }
             }
-            delete clientConns[conn.peer];
         });
     });
 }
 
 function handleHostProcessMessage(conn, data) {
+    if (!data || typeof data !== 'object' || typeof data.type !== 'string') return;
     if (data.type === 'JOIN_PLAYER') {
         let seat = -1;
         let isReconnect = false;
         let isTakeover = !!data.isHandover;
+        const cleanName = sanitizeDisplayName(data.name, '');
 
         // 1. Handover Takeover via QR code
-        if (isTakeover && data.takeoverSeat !== undefined && data.token) {
-            let tSeat = parseInt(data.takeoverSeat);
-            if (seatSessionTokens[tSeat] === data.token) {
+        if (isTakeover && data.takeoverSeat !== undefined && typeof data.token === 'string' && data.token.length > 0) {
+            let tSeat = parseInt(data.takeoverSeat, 10);
+            if (isValidPlayerSeat(tSeat) && seatSessionTokens[tSeat] && seatSessionTokens[tSeat] === data.token) {
                 seat = tSeat;
                 isReconnect = true;
                 let oldName = playerCustomNames[seat];
-                playerCustomNames[seat] = data.name || ("P" + (seat + 1));
+                playerCustomNames[seat] = cleanName || ("P" + (seat + 1));
                 autoPlaySeats[seat] = false;
+                consecutiveTimeouts[seat] = 0;
 
                 // Notify previous connection if still open
                 for (let cId in clientConns) {
                     let c = clientConns[cId];
                     if (c && c.seat === seat && c !== conn) {
-                        try {
-                            c.send(JSON.stringify({ type: 'HANDOVER_COMPLETE', newPlayerName: playerCustomNames[seat] }));
-                            c.seat = 99; // Demote old connection to spectator
-                        } catch(e) {}
+                        safeSend(c, { type: 'HANDOVER_COMPLETE', newPlayerName: playerCustomNames[seat] });
+                        c.seat = 99; // Demote old connection to spectator
                     }
                 }
-                ui.renderLog(`📲 ${playerCustomNames[seat]} took over seat ${COMPASS_FULL[seat]} from ${oldName}!`);
+                if (typeof ui !== 'undefined' && ui) {
+                    ui.renderLog(`📲 ${playerCustomNames[seat]} took over seat ${COMPASS_FULL[seat]} from ${oldName}!`);
+                }
                 if (typeof showGameToast === 'function') {
                     showGameToast(`📲 ${playerCustomNames[seat]} took over seat ${COMPASS_FULL[seat]}!`, 4000);
                 }
@@ -841,13 +1027,25 @@ function handleHostProcessMessage(conn, data) {
         }
 
         // 2. Check for reconnecting player with matching token or playerId
-        if (seat === -1 && (data.token || data.playerId)) {
+        if (seat === -1 && ((typeof data.token === 'string' && data.token.length > 0) || (typeof data.playerId === 'string' && data.playerId.length > 0))) {
             for (let s = 0; s < 4; s++) {
-                if ((data.token && seatSessionTokens[s] === data.token) || (data.playerId && seatPlayerIds[s] === data.playerId)) {
+                const tokMatch = (typeof data.token === 'string' && data.token.length > 0 && seatSessionTokens[s] && seatSessionTokens[s] === data.token);
+                const pidMatch = (typeof data.playerId === 'string' && data.playerId.length > 0 && seatPlayerIds[s] && seatPlayerIds[s] === data.playerId);
+                if (tokMatch || pidMatch) {
+                    // Don't hijack host's active seat
+                    if (isHost && mySeat === s) continue;
                     seat = s;
                     isReconnect = true;
                     autoPlaySeats[seat] = false;
-                    if (data.name) playerCustomNames[seat] = data.name;
+                    consecutiveTimeouts[seat] = 0;
+                    if (cleanName) playerCustomNames[seat] = cleanName;
+                    // Detach any stale prior connection for this seat so its late close event can't clobber this reconnect
+                    for (let cId in clientConns) {
+                        let c = clientConns[cId];
+                        if (c && c.seat === seat && c !== conn) {
+                            c.seat = undefined;
+                        }
+                    }
                     break;
                 }
             }
@@ -866,165 +1064,214 @@ function handleHostProcessMessage(conn, data) {
         if (seat !== -1) {
             conn.seat = seat;
             conn.clientId = data.clientId;
-            if (data.token) seatSessionTokens[seat] = data.token;
-            if (data.playerId) seatPlayerIds[seat] = data.playerId;
+            if (typeof data.token === 'string' && data.token.length > 0 && data.token.length <= 128) seatSessionTokens[seat] = data.token;
+            if (typeof data.playerId === 'string' && data.playerId.length > 0 && data.playerId.length <= 128) seatPlayerIds[seat] = data.playerId;
             if (!humanSeats.includes(seat)) humanSeats.push(seat);
-            if (!isTakeover) playerCustomNames[seat] = data.name || ("P" + (seat+1));
+            if (!isTakeover) playerCustomNames[seat] = cleanName || ("P" + (seat+1));
 
-            conn.send(JSON.stringify({ 
-                type: 'ASSIGN_SEAT', 
-                seat: seat, 
-                playerNames: playerCustomNames, 
-                humanSeats: humanSeats, 
+            safeSend(conn, {
+                type: 'ASSIGN_SEAT',
+                seat: seat,
+                playerNames: playerCustomNames,
+                humanSeats: humanSeats,
                 isReconnect: isReconnect,
                 hostSeat: hostSeat,
                 autoPlaySeats: autoPlaySeats
-            }));
+            });
             broadcastNetMessage({ type: 'SYNC_LOBBY', humanSeats: humanSeats, playerNames: playerCustomNames, hostSeat: hostSeat });
             updateTopCompassBar();
             renderLobbyRoster();
 
-            if (game.phase && game.phase !== 'LOBBY') {
-                conn.send(JSON.stringify({ 
-                    type: 'START_GAME', 
-                    humanSeats: humanSeats, 
-                    playerNames: playerCustomNames, 
-                    speedMultiplier: window.GAME_SPEED_MULTIPLIER || 1.0,
+            if (typeof game !== 'undefined' && game && game.phase && game.phase !== 'LOBBY') {
+                safeSend(conn, {
+                    type: 'START_GAME',
+                    humanSeats: humanSeats,
+                    playerNames: playerCustomNames,
+                    speedMultiplier: (typeof window !== 'undefined' && window.GAME_SPEED_MULTIPLIER) || 1.0,
                     hostSeat: hostSeat
-                }));
-                conn.send(JSON.stringify({ 
-                    type: 'STATE_UPDATE', 
-                    target: seat, 
-                    state: game.exportStateForClient(seat) 
-                }));
-                conn.send(JSON.stringify({
+                });
+                safeSend(conn, {
+                    type: 'STATE_UPDATE',
+                    target: seat,
+                    state: game.exportStateForClient(seat)
+                });
+                safeSend(conn, {
                     type: 'SEAT_TAKEOVER',
                     seat: seat,
                     autoPlay: !!autoPlaySeats[seat]
-                }));
-                ui.renderLog(`🔄 ${playerCustomNames[seat]} reconnected to seat ${COMPASS_FULL[seat]}!`);
+                });
+                if (typeof ui !== 'undefined' && ui) {
+                    ui.renderLog(`🔄 ${playerCustomNames[seat]} reconnected to seat ${COMPASS_FULL[seat]}!`);
+                }
             }
         } else {
-            conn.send(JSON.stringify({ type: 'FULL_LOBBY' }));
+            safeSend(conn, { type: 'FULL_LOBBY' });
         }
     }
     else if (data.type === 'LEAVE_TO_AI') {
-        if (data.seat !== undefined && data.seat >= 0 && data.seat < 4) {
-            autoPlaySeats[data.seat] = true;
-            ui.renderLog(`🤖 ${playerCustomNames[data.seat]} left. AI Auto-Sub active.`);
-            broadcastNetMessage({ type: 'SEAT_TAKEOVER', seat: data.seat, autoPlay: true });
-            if (game.currentTurn === data.seat && !ui.animatingTrick) {
+        const authSeat = conn ? conn.seat : mySeat;
+        if (isValidPlayerSeat(authSeat) && data.seat === authSeat) {
+            autoPlaySeats[authSeat] = true;
+            if (typeof ui !== 'undefined' && ui) {
+                ui.renderLog(`🤖 ${playerCustomNames[authSeat]} left. AI Auto-Sub active.`);
+            }
+            broadcastNetMessage({ type: 'SEAT_TAKEOVER', seat: authSeat, autoPlay: true });
+            if (typeof game !== 'undefined' && game && game.currentTurn === authSeat && typeof ui !== 'undefined' && ui && !ui.animatingTrick) {
                 setTimeout(() => {
-                    if (game.currentTurn === data.seat && autoPlaySeats[data.seat]) {
-                        ui.executeAFKTimeoutMove(data.seat);
+                    if (isHost && game && game.currentTurn === authSeat && autoPlaySeats[authSeat] && typeof ui !== 'undefined' && ui && !ui.animatingTrick) {
+                        ui.executeAFKTimeoutMove(authSeat);
                     }
                 }, 800);
             }
         }
     }
+    else if (data.type === 'SEAT_TAKEOVER') {
+        const authSeat = conn ? conn.seat : mySeat;
+        if (isValidPlayerSeat(authSeat) && data.seat === authSeat) {
+            const autoFlag = !!data.autoPlay;
+            autoPlaySeats[authSeat] = autoFlag;
+            if (!autoFlag) consecutiveTimeouts[authSeat] = 0;
+            broadcastNetMessage({ type: 'SEAT_TAKEOVER', seat: authSeat, autoPlay: autoFlag });
+        }
+    }
     else if (data.type === 'PARTNER_REQUEST') {
-        handleHostPartnerRequest(data);
+        if (!conn || (isValidPlayerSeat(conn.seat) && data.fromSeat === conn.seat)) {
+            handleHostPartnerRequest(data);
+        }
     }
     else if (data.type === 'CANCEL_PARTNER_REQUEST') {
-        handleHostCancelPartnerRequest(data);
+        if (!conn || (isValidPlayerSeat(conn.seat) && data.fromSeat === conn.seat)) {
+            handleHostCancelPartnerRequest(data);
+        }
     }
     else if (data.type === 'PARTNER_RESPONSE') {
-        handleHostPartnerResponse(data);
+        if (!conn || (isValidPlayerSeat(conn.seat) && data.responderSeat === conn.seat)) {
+            handleHostPartnerResponse(data);
+        }
     }
     else if (data.type === 'CHOOSE_PARTNER') {
-        if (isHost && (!game.phase || game.phase === 'LOBBY')) {
-            let fromSeat = data.fromSeat;
-            let targetSeat = data.targetSeat;
-            let fromPartnerSeat = (fromSeat === 0) ? 2 : (fromSeat === 2 ? 0 : (fromSeat === 1 ? 3 : 1));
-            executeSeatSwap(fromPartnerSeat, targetSeat);
+        if (isHost && (!game || !game.phase || game.phase === 'LOBBY')) {
+            const authSeat = conn ? conn.seat : mySeat;
+            const fromSeat = data.fromSeat;
+            const targetSeat = data.targetSeat;
+            if (isValidPlayerSeat(authSeat) && fromSeat === authSeat && isValidPlayerSeat(targetSeat) && targetSeat !== fromSeat && humanSeats.includes(targetSeat)) {
+                let fromPartnerSeat = (fromSeat === 0) ? 2 : (fromSeat === 2 ? 0 : (fromSeat === 1 ? 3 : 1));
+                if (fromPartnerSeat !== targetSeat) {
+                    executeSeatSwap(fromPartnerSeat, targetSeat);
+                }
+            }
         }
     }
     else if (data.type === 'CLAIM_SEAT') {
-        if (isHost && data.player !== undefined) {
-            autoPlaySeats[data.player] = false;
-            ui.renderLog(`👋 ${playerCustomNames[data.player]} resumed manual control!`);
+        const authSeat = conn ? conn.seat : mySeat;
+        if (isHost && isValidPlayerSeat(authSeat) && data.player === authSeat) {
+            autoPlaySeats[authSeat] = false;
+            consecutiveTimeouts[authSeat] = 0;
+            if (typeof ui !== 'undefined' && ui) {
+                ui.renderLog(`👋 ${playerCustomNames[authSeat]} resumed manual control!`);
+            }
+            broadcastNetMessage({ type: 'SEAT_TAKEOVER', seat: authSeat, autoPlay: false });
         }
     }
     else if (data.type === 'JOIN_BOARD') {
         conn.seat = 99;
         conn.clientId = data.clientId;
-        conn.send(JSON.stringify({ type: 'ASSIGN_BOARD', playerNames: playerCustomNames, humanSeats: humanSeats }));
-        conn.send(JSON.stringify({ type: 'SYNC_LOBBY', humanSeats: humanSeats, playerNames: playerCustomNames }));
-        if (game.phase && game.phase !== 'LOBBY') {
-            conn.send(JSON.stringify({ type: 'START_GAME', humanSeats: humanSeats, playerNames: playerCustomNames }));
-            conn.send(JSON.stringify({ type: 'STATE_UPDATE', target: 99, state: game.exportStateForClient(99) }));
+        safeSend(conn, { type: 'ASSIGN_BOARD', playerNames: playerCustomNames, humanSeats: humanSeats, hostSeat: hostSeat });
+        safeSend(conn, { type: 'SYNC_LOBBY', humanSeats: humanSeats, playerNames: playerCustomNames, hostSeat: hostSeat });
+        if (typeof game !== 'undefined' && game && game.phase && game.phase !== 'LOBBY') {
+            safeSend(conn, { type: 'START_GAME', humanSeats: humanSeats, playerNames: playerCustomNames, speedMultiplier: (typeof window !== 'undefined' && window.GAME_SPEED_MULTIPLIER) || 1.0, hostSeat: hostSeat });
+            safeSend(conn, { type: 'STATE_UPDATE', target: 99, state: game.exportStateForClient(99) });
         }
     }
     else if (data.type === 'REQUEST_STATE') {
-        let s = conn.seat !== undefined ? conn.seat : data.seat;
-        if (s !== undefined && s !== null) {
-            try {
-                conn.send(JSON.stringify({ type: 'STATE_UPDATE', target: s, state: game.exportStateForClient(s) }));
-            } catch(e) {}
+        // Strictly trust only the host-assigned conn.seat; never fall back to untrusted data.seat
+        if (conn && conn.seat !== undefined && conn.seat !== null && typeof game !== 'undefined' && game) {
+            safeSend(conn, { type: 'STATE_UPDATE', target: conn.seat, state: game.exportStateForClient(conn.seat) });
         }
     }
-    else {
+    else if (
+        data.type === 'SUBMIT_BID' ||
+        data.type === 'SET_TRUMP' ||
+        data.type === 'DECLARE_PAIR' ||
+        data.type === 'PLAY_CARD' ||
+        data.type === 'REVEAL_TRUMP' ||
+        data.type === 'RESHUFFLE_REQUEST'
+    ) {
         handleIncomingNetworkMessage(conn, data);
     }
 }
 
 function handleIncomingNetworkMessage(sourceConn, data) {
-    if (data.type === 'ASSIGN_SEAT') {
-        mySeat = data.seat; isHost = (mySeat === 0);
+    if (!data || typeof data !== 'object' || typeof data.type !== 'string') return;
+    if (data.type === 'ASSIGN_SEAT' && (!isHost || !sourceConn)) {
+        if (!isValidPlayerSeat(data.seat)) return;
+        mySeat = data.seat;
+        if (sourceConn) isHost = false;
         if (data.hostSeat !== undefined) hostSeat = data.hostSeat;
-        if (!humanSeats.includes(mySeat)) humanSeats.push(mySeat);
-        if (data.playerNames) playerCustomNames = data.playerNames;
+        if (Array.isArray(data.humanSeats)) humanSeats = data.humanSeats.slice();
+        else if (!humanSeats.includes(mySeat)) humanSeats.push(mySeat);
+        if (Array.isArray(data.playerNames)) playerCustomNames = data.playerNames.slice(0, 4);
+        if (Array.isArray(data.autoPlaySeats)) autoPlaySeats = data.autoPlaySeats.slice(0, 4);
         updateTopCompassBar();
         renderLobbyRoster();
-        if (isHost) {
-            document.getElementById('host-controls').style.display = 'flex';
+        const hostCtrl = document.getElementById('host-controls');
+        if (hostCtrl && isHost) {
+            hostCtrl.style.display = 'flex';
         }
     }
-    else if (data.type === 'ASSIGN_BOARD') {
+    else if (data.type === 'ASSIGN_BOARD' && (!isHost || !sourceConn)) {
         mySeat = 99; isHost = false;
-        if (data.playerNames) playerCustomNames = data.playerNames;
-        updateTopCompassBar();
-        document.getElementById('lobby-status').innerHTML = `📺 <b>CENTER TABLE ACTIVE</b><br>Bottom: SOUTH | Right: EAST | Top: NORTH | Left: WEST`;
-    }
-    else if (data.type === 'FULL_LOBBY') {
-        document.getElementById('lobby-status').innerText = `All 4 seats (S/E/N/W) are full! Spectating or ask Host to reset.`;
-    }
-    else if (data.type === 'SYNC_LOBBY') {
-        humanSeats = data.humanSeats;
         if (data.hostSeat !== undefined) hostSeat = data.hostSeat;
-        if (data.playerNames) playerCustomNames = data.playerNames;
+        if (Array.isArray(data.humanSeats)) humanSeats = data.humanSeats.slice();
+        if (Array.isArray(data.playerNames)) playerCustomNames = data.playerNames.slice(0, 4);
+        updateTopCompassBar();
+        const lobbyStatus = document.getElementById('lobby-status');
+        if (lobbyStatus) {
+            lobbyStatus.innerHTML = `📺 <b>CENTER TABLE ACTIVE</b><br>Bottom: SOUTH | Right: EAST | Top: NORTH | Left: WEST`;
+        }
+    }
+    else if (data.type === 'FULL_LOBBY' && (!isHost || !sourceConn)) {
+        const lobbyStatus = document.getElementById('lobby-status');
+        if (lobbyStatus) {
+            lobbyStatus.innerText = `All 4 seats (S/E/N/W) are full! Spectating or ask Host to reset.`;
+        }
+    }
+    else if (data.type === 'SYNC_LOBBY' && (!isHost || !sourceConn)) {
+        if (Array.isArray(data.humanSeats)) humanSeats = data.humanSeats.slice();
+        if (data.hostSeat !== undefined) hostSeat = data.hostSeat;
+        if (Array.isArray(data.playerNames)) playerCustomNames = data.playerNames.slice(0, 4);
         updateTopCompassBar();
         renderLobbyRoster();
     }
-    else if (data.type === 'SPEED_SYNC') {
-        if (data.speedMultiplier) {
+    else if (data.type === 'SPEED_SYNC' && (!isHost || !sourceConn)) {
+        if (isValidSpeedMultiplier(data.speedMultiplier)) {
             window.GAME_SPEED_MULTIPLIER = data.speedMultiplier;
             updateTableSpeedUI();
         }
     }
-    else if (data.type === 'PARTNER_REQUEST') {
-        if (data.toSeat === mySeat) {
+    else if (data.type === 'PARTNER_REQUEST' && (!isHost || !sourceConn)) {
+        if (data.toSeat === mySeat && isValidPlayerSeat(data.fromSeat)) {
             showIncomingPartnerRequestModal(data);
         }
     }
-    else if (data.type === 'CANCEL_PARTNER_REQUEST') {
+    else if (data.type === 'CANCEL_PARTNER_REQUEST' && (!isHost || !sourceConn)) {
         if (data.toSeat === mySeat) {
             closeIncomingPartnerModalIfAny(data.fromSeat);
         }
     }
-    else if (data.type === 'PARTNER_RESOLVED') {
+    else if (data.type === 'PARTNER_RESOLVED' && (!isHost || !sourceConn)) {
         handlePartnerResolvedLocal(data);
     }
-    else if (data.type === 'PARTNER_REJECTED') {
+    else if (data.type === 'PARTNER_REJECTED' && (!isHost || !sourceConn)) {
         if (data.fromSeat === mySeat) {
             showPartnerRejectedModal(data.responderName, data.responderSeat);
         }
     }
-    else if (data.type === 'HANDOVER_COMPLETE') {
+    else if (data.type === 'HANDOVER_COMPLETE' && (!isHost || !sourceConn)) {
         const statusMsg = document.getElementById('handover-status-msg');
         if (statusMsg) {
             statusMsg.style.display = 'block';
-            statusMsg.innerHTML = `✅ <b>${data.newPlayerName}</b> has taken over your seat! You can now safely close this window.`;
+            statusMsg.innerHTML = `✅ <b>${escapeHtml(data.newPlayerName)}</b> has taken over your seat! You can now safely close this window.`;
         }
         if (typeof showGameToast === 'function') {
             showGameToast(`✅ Handed over seat to ${data.newPlayerName}!`, 5000);
@@ -1032,7 +1279,8 @@ function handleIncomingNetworkMessage(sourceConn, data) {
         mySeat = 99; // Transition to spectator
         updateTopCompassBar();
     }
-    else if (data.type === 'SEAT_TAKEOVER') {
+    else if (data.type === 'SEAT_TAKEOVER' && (!isHost || !sourceConn)) {
+        if (!isValidPlayerSeat(data.seat)) return;
         autoPlaySeats[data.seat] = !!data.autoPlay;
         if (data.seat === mySeat) {
             const banner = document.getElementById('afk-resume-banner');
@@ -1040,38 +1288,54 @@ function handleIncomingNetworkMessage(sourceConn, data) {
             if (data.autoPlay) triggerHaptic('turn');
         }
     }
-    else if (data.type === 'START_GAME') {
-        humanSeats = data.humanSeats;
-        if (data.playerNames) playerCustomNames = data.playerNames;
-        if (data.speedMultiplier) {
+    else if (data.type === 'START_GAME' && (!isHost || !sourceConn)) {
+        closePartnerChangeModal();
+        closeIncomingPartnerModalIfAny();
+        closePartnerRejectedModal();
+        if (Array.isArray(data.humanSeats)) humanSeats = data.humanSeats.slice();
+        if (data.hostSeat !== undefined) hostSeat = data.hostSeat;
+        if (Array.isArray(data.playerNames)) playerCustomNames = data.playerNames.slice(0, 4);
+        if (isValidSpeedMultiplier(data.speedMultiplier)) {
             window.GAME_SPEED_MULTIPLIER = data.speedMultiplier;
             updateTableSpeedUI();
         }
-        document.getElementById('start-screen').style.display = 'none';
-        ui.updatePlayerNames();
+        const startScreen = document.getElementById('start-screen');
+        if (startScreen) startScreen.style.display = 'none';
+        if (typeof ui !== 'undefined' && ui) {
+            ui.updatePlayerNames();
+            ui.renderLog("🎮 Match Started!");
+        }
         updateTopCompassBar();
-        ui.renderLog("🎮 Match Started!");
         if (!isHost) {
             sendNetMessage({ type: 'REQUEST_STATE', seat: mySeat });
-        } else {
+        } else if (typeof game !== 'undefined' && game && typeof ui !== 'undefined' && ui) {
             game.startRound();
             ui.gameLoop();
         }
     }
-    else if (data.type === 'NEW_ROUND_RESET') {
-        document.getElementById('end-modal').style.display = 'none';
-        document.getElementById('log-drawer').innerHTML = '';
-        ui.uiTrumpRevealed = false;
-        ui.animatingTrick = false;
-        ui.clearTrickWinnerHalo();
+    else if (data.type === 'NEW_ROUND_RESET' && (!isHost || !sourceConn)) {
+        const endModal = document.getElementById('end-modal');
+        if (endModal) endModal.style.display = 'none';
+        const logDrawer = document.getElementById('log-drawer');
+        if (logDrawer) logDrawer.innerHTML = '';
+        if (typeof ui !== 'undefined' && ui) {
+            ui.uiTrumpRevealed = false;
+            ui.animatingTrick = false;
+            ui.clearTrickWinnerHalo();
+        }
         const vault = document.getElementById('secret-trump-vault'); if (vault) vault.style.display = 'none';
         const watermark = document.getElementById('lead-suit-watermark'); if (watermark) { watermark.className = ''; watermark.innerHTML = ''; }
     }
     else if (data.type === 'STATE_UPDATE') {
         if (!isHost && (data.target === mySeat || data.target === 'ALL' || mySeat === 99)) {
-            if (data.state && typeof data.state === 'object' && data.state.phase) {
+            if (data.state && typeof data.state === 'object' && typeof data.state.phase === 'string') {
+                if (typeof game === 'undefined' || !game || typeof ui === 'undefined' || !ui) return;
                 try {
                     ui.lastStateUpdateTime = Date.now();
+                    // Round Regression Guard: Ignore stale packets from an earlier round
+                    if (data.state.roundId !== undefined && game.roundId !== undefined && data.state.roundId < game.roundId) {
+                        return;
+                    }
                     // Sequence Guard: Discard stale out-of-order packets for the same round
                     if (data.state.roundId !== undefined && data.state.roundId === game.roundId) {
                         if (data.state.stateSeq !== undefined && game.lastReceivedStateSeq !== undefined && data.state.stateSeq < game.lastReceivedStateSeq) {
@@ -1081,11 +1345,11 @@ function handleIncomingNetworkMessage(sourceConn, data) {
                     if (data.state.stateSeq !== undefined) {
                         game.lastReceivedStateSeq = data.state.stateSeq;
                     }
-                    if (data.state.speedMultiplier) {
+                    if (isValidSpeedMultiplier(data.state.speedMultiplier)) {
                         window.GAME_SPEED_MULTIPLIER = data.state.speedMultiplier;
                         updateTableSpeedUI();
                     }
-                    let isNewRound = (data.state.roundId !== undefined && data.state.roundId !== game.roundId);
+                    let isNewRound = (data.state.roundId !== undefined && (game.roundId === undefined || data.state.roundId > game.roundId));
                     let masterTricks = data.state.roundTricksCount !== undefined ? data.state.roundTricksCount : 0;
                     let localTricks = (game.roundTricks || []).length;
                     let isSeverelyBehind = (masterTricks > localTricks + 1);
@@ -1123,6 +1387,7 @@ function handleIncomingNetworkMessage(sourceConn, data) {
         }
     }
     else if (data.type === 'UI_EVENT' && !isHost) {
+        if (typeof ui === 'undefined' || !ui) return;
         if (data.log) ui.renderLog(data.log);
         if (data.bidEvent) ui.handleRemoteBidUI(data.bidEvent.pIndex, data.bidEvent.val, data.bidEvent.won);
         if (data.pairEvent) {
@@ -1132,21 +1397,31 @@ function handleIncomingNetworkMessage(sourceConn, data) {
             });
         }
     }
-    else if (data.type === 'RESET_LOBBY') {
+    else if (data.type === 'RESET_LOBBY' && !isHost) {
         location.reload();
     }
     else if (isHost) {
-        if (data.type === 'SUBMIT_BID') { 
+        if (typeof game === 'undefined' || !game || typeof ui === 'undefined' || !ui) return;
+        const senderSeat = sourceConn ? sourceConn.seat : mySeat;
+
+        if (data.type === 'SUBMIT_BID') {
+            if (!isValidPlayerSeat(data.player) || (sourceConn && senderSeat !== data.player)) return;
             consecutiveTimeouts[data.player] = 0;
-            game.submitBid(data.player, data.val); 
-            ui.gameLoop(); 
+            game.submitBid(data.player, data.val);
+            ui.gameLoop();
         }
-        else if (data.type === 'SET_TRUMP') { 
-            consecutiveTimeouts[data.player] = 0;
-            game.setTrump(data.suit); 
-            ui.gameLoop(); 
+        else if (data.type === 'SET_TRUMP') {
+            if (!VALID_SUITS.includes(data.suit)) return;
+            if (sourceConn && (!isValidPlayerSeat(senderSeat) || senderSeat !== game.highestBidder)) return;
+            const targetPlayer = isValidPlayerSeat(data.player) ? data.player : game.highestBidder;
+            if (isValidPlayerSeat(targetPlayer)) consecutiveTimeouts[targetPlayer] = 0;
+            game.setTrump(data.suit);
+            ui.gameLoop();
         }
         else if (data.type === 'DECLARE_PAIR') {
+            if (!isValidPlayerSeat(data.player) || (sourceConn && senderSeat !== data.player)) return;
+            const canDeclare = (typeof game.canDeclarePair === 'function') ? game.canDeclarePair(data.player) : !game.pairDeclared;
+            if (!canDeclare) return;
             consecutiveTimeouts[data.player] = 0;
             broadcastNetMessage({ type: 'UI_EVENT', pairEvent: { player: data.player } });
             ui.playRoyalPairAnimation(data.player, () => {
@@ -1157,25 +1432,36 @@ function handleIncomingNetworkMessage(sourceConn, data) {
                 ui.gameLoop();
             });
         }
-        else if (data.type === 'PLAY_CARD') { 
+        else if (data.type === 'PLAY_CARD') {
+            if (!isValidPlayerSeat(data.player) || (sourceConn && senderSeat !== data.player)) return;
+            if (!Number.isInteger(data.cardIndex) || data.cardIndex < 0) return;
             consecutiveTimeouts[data.player] = 0;
-            game.playCard(data.player, data.cardIndex); 
-            ui.gameLoop(); 
+            game.playCard(data.player, data.cardIndex);
+            ui.gameLoop();
         }
-        else if (data.type === 'REVEAL_TRUMP') { game.revealTrump(data.player); ui.gameLoop(); }
-        else if (data.type === 'RESHUFFLE_REQUEST') { game.reshuffleRound(data.player); ui.gameLoop(); }
+        else if (data.type === 'REVEAL_TRUMP') {
+            if (!isValidPlayerSeat(data.player) || (sourceConn && senderSeat !== data.player)) return;
+            game.revealTrump(data.player);
+            ui.gameLoop();
+        }
+        else if (data.type === 'RESHUFFLE_REQUEST') {
+            if (!isValidPlayerSeat(data.player) || (sourceConn && senderSeat !== data.player)) return;
+            game.reshuffleRound(data.player);
+            ui.gameLoop();
+        }
     }
 }
 
 // Client active sync watchdog: Checks if client is out of sync or hasn't received state
 setInterval(() => {
+    if (typeof ui === 'undefined' || !ui || typeof game === 'undefined' || !game) return;
     const isMulti = (typeof gameMode !== 'undefined' ? gameMode : (typeof window !== 'undefined' ? window.gameMode : 'ai')) === 'multi';
     const hostFlag = (typeof isHost !== 'undefined' ? isHost : (typeof window !== 'undefined' ? window.isHost : true));
     const startScr = (typeof document !== 'undefined') ? document.getElementById('start-screen') : null;
     if (isMulti && !hostFlag && startScr && startScr.style.display === 'none') {
         const myS = (typeof mySeat !== 'undefined' ? mySeat : (typeof window !== 'undefined' ? window.mySeat : 0));
-        let hasNoCards = (typeof game !== 'undefined' && game && game.players && game.players[myS]) ? game.players[myS].length === 0 : true;
-        let lastAge = (typeof ui !== 'undefined' && ui) ? (Date.now() - (ui.lastStateUpdateTime || 0)) : 0;
+        let hasNoCards = (game.players && game.players[myS]) ? game.players[myS].length === 0 : true;
+        let lastAge = Date.now() - (ui.lastStateUpdateTime || 0);
         let isStalled = (lastAge > 2800);
 
         // Stuck animation auto-recovery: if animation flags have been stuck for >3.5s, force clear them
@@ -1212,7 +1498,7 @@ setInterval(() => {
 
 // ==================== SCREEN WAKEUP & RE-SYNC HANDLER ====================
 function handleDeviceWakeup() {
-    if (document.visibilityState === 'hidden') return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 
     // 1. Force unfreeze any stuck animations from sleep
     if (typeof ui !== 'undefined' && ui) {
@@ -1223,7 +1509,7 @@ function handleDeviceWakeup() {
         ui.dealingAnimationActive = false;
         ui.isDealingState = false;
         uiLocked = false;
-        const dealLayer = document.getElementById('deal-layer');
+        const dealLayer = (typeof document !== 'undefined') ? document.getElementById('deal-layer') : null;
         if (dealLayer) dealLayer.innerHTML = '';
 
         if (ui.pendingMasterState && typeof game !== 'undefined' && game) {
@@ -1238,6 +1524,7 @@ function handleDeviceWakeup() {
 
     // 2. Client reconnection and sync
     if (typeof gameMode !== 'undefined' && gameMode === 'multi' && !isHost) {
+        if (!currentRoom) return;
         let isConnActive = hostConn && hostConn.open;
         if (!isConnActive) {
             console.log("Device woke up with dead connection, auto-reconnecting to host...");
@@ -1247,7 +1534,7 @@ function handleDeviceWakeup() {
             sendNetMessage({ type: 'REQUEST_STATE', seat: mySeat });
         }
     } else if (typeof gameMode !== 'undefined' && gameMode === 'multi' && isHost) {
-        if (typeof ui !== 'undefined' && ui) {
+        if (typeof ui !== 'undefined' && ui && typeof game !== 'undefined' && game && game.phase && game.phase !== 'LOBBY') {
             ui.broadcastGameState();
             ui.gameLoop();
         }
@@ -1268,15 +1555,20 @@ if (typeof window !== 'undefined') {
 }
 
 function hostStartGame() {
+    closePartnerChangeModal();
+    closeIncomingPartnerModalIfAny();
+    closePartnerRejectedModal();
+    pendingPartnerRequests = {};
+    const startScreen = document.getElementById('start-screen');
     if (gameMode === 'ai') {
-        document.getElementById('start-screen').style.display = 'none';
-        ui.updatePlayerNames(); 
+        if (startScreen) startScreen.style.display = 'none';
+        ui.updatePlayerNames();
         ui.renderLog("🎮 Match Started!");
         ui.renderLog("🧠 <b>AI Intelligence:</b> OpenRouter (Nemotron 3.5 Super VL) Active");
         game.startRound(); ui.gameLoop();
     } else if (isHost) {
-        broadcastNetMessage({ type: 'START_GAME', humanSeats: humanSeats, playerNames: playerCustomNames, speedMultiplier: window.GAME_SPEED_MULTIPLIER || 1.0 });
-        document.getElementById('start-screen').style.display = 'none';
+        broadcastNetMessage({ type: 'START_GAME', humanSeats: humanSeats, playerNames: playerCustomNames, speedMultiplier: (typeof window !== 'undefined' && window.GAME_SPEED_MULTIPLIER) || 1.0, hostSeat: hostSeat });
+        if (startScreen) startScreen.style.display = 'none';
         ui.updatePlayerNames();
         updateTopCompassBar();
         ui.renderLog("🎮 Match Started!");

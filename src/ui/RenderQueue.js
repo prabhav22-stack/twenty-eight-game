@@ -13,8 +13,27 @@ export class RenderQueue {
         this.taskTimeoutId = null;
 
         // Auto-reconcile on visibility change (mobile app background / foreground)
+        this._boundVisibilityHandler = () => this.reconcileOnVisibilityChange();
         if (typeof document !== 'undefined') {
-            document.addEventListener('visibilitychange', () => this.reconcileOnVisibilityChange());
+            document.addEventListener('visibilitychange', this._boundVisibilityHandler);
+        }
+        this._idleResolvers = [];
+    }
+
+    destroy() {
+        this.clear();
+        if (typeof document !== 'undefined' && this._boundVisibilityHandler) {
+            document.removeEventListener('visibilitychange', this._boundVisibilityHandler);
+            this._boundVisibilityHandler = null;
+        }
+    }
+
+    _resolveIdleWaiters() {
+        if (!this._idleResolvers || this._idleResolvers.length === 0) return;
+        const waiters = this._idleResolvers;
+        this._idleResolvers = [];
+        for (let i = 0; i < waiters.length; i++) {
+            try { waiters[i](); } catch (e) {}
         }
     }
 
@@ -66,21 +85,28 @@ export class RenderQueue {
         if (this.queue.length === 0) {
             this.isProcessing = false;
             this.currentTask = null;
+            this._resolveIdleWaiters();
             return;
         }
 
         this.isProcessing = true;
-        this.currentTask = this.queue.shift();
+        const task = this.queue.shift();
+        this.currentTask = task;
 
         // If client skipped multiple states (e.g. browser throttled rAF while tabbed out),
         // flush stale intermediate animations and snap directly to the latest state.
-        if (this.latestAuthoritativeState && (this.latestAuthoritativeState.stateSeq - this.currentTask.stateSeq > 2)) {
-            console.warn(`[RenderQueue] State skipped ahead (${this.currentTask.stateSeq} -> ${this.latestAuthoritativeState.stateSeq}). Flushing stale animation queue.`);
+        const latestSeq = (this.latestAuthoritativeState && typeof this.latestAuthoritativeState.stateSeq === 'number')
+            ? this.latestAuthoritativeState.stateSeq
+            : NaN;
+        if (Number.isFinite(latestSeq) && Number.isFinite(task.stateSeq) && (latestSeq - task.stateSeq > 2)) {
+            console.warn(`[RenderQueue] State skipped ahead (${task.stateSeq} -> ${latestSeq}). Flushing stale animation queue.`);
+            const latestState = this.latestAuthoritativeState;
             this.clear();
             if (this.ui && typeof this.ui.renderStaticBoard === 'function') {
-                this.ui.renderStaticBoard(this.latestAuthoritativeState);
+                try { this.ui.renderStaticBoard(latestState); } catch (err) {
+                    console.error('[RenderQueue] Error in renderStaticBoard during flush:', err);
+                }
             }
-            this.isProcessing = false;
             return;
         }
 
@@ -92,27 +118,28 @@ export class RenderQueue {
                 clearTimeout(this.taskTimeoutId);
                 this.taskTimeoutId = null;
             }
+            if (this.currentTask !== task) return;
             this.processNext();
         };
 
         // Hard failsafe timeout: background tabs in iOS Safari / Android Chrome will never deadlock
         this.taskTimeoutId = setTimeout(() => {
-            console.warn(`[RenderQueue] Task '${this.currentTask.type}' timed out after ${this.currentTask.timeoutMs}ms. Resuming queue.`);
+            console.warn(`[RenderQueue] Task '${task.type}' timed out after ${task.timeoutMs}ms. Resuming queue.`);
             done();
-        }, this.currentTask.timeoutMs);
+        }, task.timeoutMs);
 
         try {
-            const res = this.currentTask.fn();
+            const res = task.fn();
             if (res && typeof res.then === 'function') {
                 res.then(done).catch(err => {
-                    console.error(`[RenderQueue] Error in '${this.currentTask.type}':`, err);
+                    console.error(`[RenderQueue] Error in '${task.type}':`, err);
                     done();
                 });
             } else {
                 done();
             }
         } catch (err) {
-            console.error(`[RenderQueue] Exception in '${this.currentTask.type}':`, err);
+            console.error(`[RenderQueue] Exception in '${task.type}':`, err);
             done();
         }
     }
@@ -125,17 +152,21 @@ export class RenderQueue {
         this.queue = [];
         this.isProcessing = false;
         this.currentTask = null;
+        this._resolveIdleWaiters();
     }
 
     reconcileOnVisibilityChange() {
         if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
             if (this.latestAuthoritativeState) {
+                const latestState = this.latestAuthoritativeState;
                 this.clear();
                 if (typeof window !== 'undefined' && window.gsap) {
-                    window.gsap.killTweensOf('.card, .card-flyer, #trick-meta-cluster, #dramatic-reveal');
+                    try { window.gsap.killTweensOf('.card, .card-flyer, #trick-meta-cluster, #dramatic-reveal'); } catch (e) {}
                 }
                 if (this.ui && typeof this.ui.renderStaticBoard === 'function') {
-                    this.ui.renderStaticBoard(this.latestAuthoritativeState);
+                    try { this.ui.renderStaticBoard(latestState); } catch (err) {
+                        console.error('[RenderQueue] Error in renderStaticBoard on visibilitychange:', err);
+                    }
                 }
             }
         }
@@ -144,12 +175,7 @@ export class RenderQueue {
     whenIdle() {
         if (!this.isProcessing && this.queue.length === 0) return Promise.resolve();
         return new Promise(resolve => {
-            const check = setInterval(() => {
-                if (!this.isProcessing && this.queue.length === 0) {
-                    clearInterval(check);
-                    resolve();
-                }
-            }, 50);
+            this._idleResolvers.push(resolve);
         });
     }
 }

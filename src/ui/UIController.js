@@ -21,14 +21,84 @@ export function getTurnDurationMs(engine, seat) {
 }
 
 export class UIController {
+    _escapeHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
     clearActiveDealAnimation() {
         this._dealAnimSeq = (this._dealAnimSeq || 0) + 1;
+        if (Array.isArray(this.dealFlyerTimers)) {
+            for (let i = 0; i < this.dealFlyerTimers.length; i++) {
+                clearTimeout(this.dealFlyerTimers[i]);
+            }
+        }
         this.dealFlyerTimers = [];
         const dealLayer = document.getElementById('deal-layer');
-        if (dealLayer) dealLayer.innerHTML = '';
+        if (dealLayer) {
+            if (window.gsap) {
+                try { gsap.killTweensOf(dealLayer.querySelectorAll('*')); } catch (e) {}
+            }
+            dealLayer.innerHTML = '';
+        }
         this.dealingAnimationActive = false;
         this.isDealingState = false;
         this._dealFlyersBuilt = false;
+    }
+
+    clearActiveRevealAnimation() {
+        this._revealAnimSeq = (this._revealAnimSeq || 0) + 1;
+        if (this._revealFailsafeTimer) {
+            clearTimeout(this._revealFailsafeTimer);
+            this._revealFailsafeTimer = null;
+        }
+        if (Array.isArray(this._revealTimers)) {
+            for (let i = 0; i < this._revealTimers.length; i++) {
+                clearTimeout(this._revealTimers[i]);
+            }
+        }
+        this._revealTimers = [];
+        const blast = document.getElementById('dramatic-reveal');
+        if (blast) {
+            if (window.gsap) {
+                try { gsap.killTweensOf(blast); gsap.killTweensOf(blast.querySelectorAll('*')); } catch (e) {}
+            }
+            blast.style.display = 'none';
+            blast.style.pointerEvents = 'none';
+        }
+        this.animatingReveal = false;
+    }
+
+    clearActivePairAnimation() {
+        this._pairAnimSeq = (this._pairAnimSeq || 0) + 1;
+        if (this._pairTimer) {
+            clearTimeout(this._pairTimer);
+            this._pairTimer = null;
+        }
+        const splash = document.getElementById('royal-pair-splash');
+        if (splash) {
+            if (window.gsap) {
+                try { gsap.killTweensOf(splash); } catch (e) {}
+            }
+            splash.style.display = 'none';
+        }
+    }
+
+    updateRecentTrickDock() {
+        const dock = document.getElementById('recent-trick-dock');
+        const dockText = document.getElementById('recent-trick-dock-text');
+        if (dock && dockText && this.engine.roundTricks && this.engine.roundTricks.length > 0) {
+            let lastTrk = this.engine.roundTricks[this.engine.roundTricks.length - 1];
+            let wName = COMPASS_SHORT[lastTrk.winningPlayer] || `P${lastTrk.winningPlayer}`;
+            let isMine = (lastTrk.winningPlayer === mySeat && mySeat !== 99);
+            let prefix = isMine ? '🏆 You won trick' : `🃏 ${wName} won trick`;
+            dockText.innerHTML = `${prefix} (+${lastTrk.points} pts) &bull; <span style="opacity:0.7;">History ▾</span>`;
+            dock.style.display = 'inline-flex';
+        }
     }
 
     applyPendingMasterState() {
@@ -81,6 +151,11 @@ export class UIController {
         this.trickBeat2Timer = null;
         this.trickBreathingTimer = null;
         this._trickAnimSeq = 0;
+        this._revealAnimSeq = 0;
+        this._revealTimers = [];
+        this._pairAnimSeq = 0;
+        this._pairTimer = null;
+        this._botTellTimer = null;
     }
 
     clearActiveTrickAnimation() {
@@ -112,7 +187,7 @@ export class UIController {
     }
 
     handleRemoteBidUI(pIndex, val, won) {
-        let t = I18N[currentLang];
+        let t = I18N[currentLang] || I18N.en;
         let partnerIdx = mySeat === 99 ? 2 : (mySeat + 2) % 4;
         let pDir = COMPASS_FULL[pIndex];
         let pDirName = currentLang === 'hi' ? (t.dirs && t.dirs[pDir] ? t.dirs[pDir] : pDir) : pDir;
@@ -124,7 +199,7 @@ export class UIController {
         let type = won ? 'won' : (isSelf ? 'self' : (isPartner ? 'partner' : 'opponent'));
 
         if (won) {
-            let winPrefix = isPartner ? `🤝 ${t.partnerLabel.replace('{dir}', pDirName)}` : (isSelf ? `👑 ${myNickname || 'YOU'}` : `⚔️ ${name}`);
+            let winPrefix = isPartner ? `🤝 ${t.partnerLabel.replace('{dir}', pDirName)}` : (isSelf ? `👑 ${this._escapeHtml(myNickname || 'YOU')}` : `⚔️ ${this._escapeHtml(name)}`);
             let displayVal = `🎯 ${t.partnerWonBid} (${val})`;
             playSound('trump_select');
             if (!isSelf) {
@@ -166,8 +241,10 @@ export class UIController {
                     this.playerNames[i] = role;
                 }
             }
-            document.getElementById('t1-header').innerText = currentLang === 'hi' ? "टीम 1 (द व उ)" : "Team 1 (S & N)";
-            document.getElementById('t2-header').innerText = currentLang === 'hi' ? "टीम 2 (पू व प)" : "Team 2 (E & W)";
+            const t1Header = document.getElementById('t1-header');
+            const t2Header = document.getElementById('t2-header');
+            if (t1Header) t1Header.innerText = currentLang === 'hi' ? "टीम 1 (द व उ)" : "Team 1 (S & N)";
+            if (t2Header) t2Header.innerText = currentLang === 'hi' ? "टीम 2 (पू व प)" : "Team 2 (E & W)";
             return;
         }
 
@@ -218,8 +295,8 @@ export class UIController {
         const valEl = document.getElementById('partner-splash-val');
         
         splash.className = `type-${type}`;
-        titleEl.innerHTML = title;
-        valEl.innerHTML = value;
+        if (titleEl) titleEl.innerHTML = title;
+        if (valEl) valEl.innerHTML = value;
         splash.classList.add('show');
         if (window.gsap) {
             gsap.fromTo(splash, 
@@ -319,10 +396,14 @@ export class UIController {
     }
 
     renderLog(msg) {
-        let formattedMsg = msg.replace(/Player (\d)/g, (match, p1) => {
-            return `<span class='log-highlight'>${this.playerNames[parseInt(p1)]}</span>`;
-        });
         const l = document.getElementById('log-drawer');
+        if (!l) return;
+        let safeMsg = this._escapeHtml(msg);
+        let formattedMsg = safeMsg.replace(/Player (\d)/g, (match, p1) => {
+            const idx = parseInt(p1, 10);
+            const pName = this.playerNames[idx] ? this._escapeHtml(this.playerNames[idx]) : match;
+            return `<span class='log-highlight'>${pName}</span>`;
+        });
         const div = document.createElement('div'); div.className = 'log-entry';
         div.innerHTML = formattedMsg;
         l.insertBefore(div, l.firstChild);
@@ -469,7 +550,7 @@ export class UIController {
     }
 
     playCardFromUI(cardIndex, cardEl = null) {
-        if (uiLocked || this.animatingTrick || this.engine.currentTurn !== mySeat || this.engine.phase !== 'PLAYING') return false;
+        if (uiLocked || this.animatingTrick || this.animatingReveal || this.dealingAnimationActive || mySeat === 99 || this.engine.currentTurn !== mySeat || this.engine.phase !== 'PLAYING') return false;
         if (typeof mySeat !== 'undefined' && mySeat >= 0 && mySeat < 4) consecutiveTimeouts[mySeat] = 0;
         if (autoPlaySeats[mySeat]) { this.resumeManualControl(); }
         uiLocked = true;
@@ -477,6 +558,10 @@ export class UIController {
         window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 2000);
 
         const commitPlay = () => {
+            if (this.engine.phase !== 'PLAYING' || this.engine.currentTurn !== mySeat) {
+                uiLocked = false;
+                return;
+            }
             if (gameMode === 'multi') sendNetMessage({ type: 'PLAY_CARD', player: mySeat, cardIndex: cardIndex });
             else { this.engine.playCard(mySeat, cardIndex); this.gameLoop(); }
         };
@@ -502,8 +587,31 @@ export class UIController {
         let baseRot = parseFloat(cardEl.style.getPropertyValue('--rot')) || 0;
         const centerTable = document.getElementById('center-table');
 
+        const snapBackCard = () => {
+            if (window.gsap) {
+                gsap.killTweensOf(cardEl);
+                gsap.to(cardEl, {
+                    x: 0,
+                    y: 0,
+                    scale: 1,
+                    rotation: baseRot,
+                    duration: 0.24,
+                    ease: "back.out(2)",
+                    clearProps: "x,y,scale,rotation",
+                    onComplete: () => {
+                        cardEl.style.transform = 'rotate(var(--rot)) translateY(var(--y-lift))';
+                        cardEl.style.zIndex = (cardIndex + 10).toString();
+                    }
+                });
+            } else {
+                cardEl.style.transform = 'rotate(var(--rot)) translateY(var(--y-lift))';
+                cardEl.style.zIndex = (cardIndex + 10).toString();
+            }
+        };
+
         const onPointerDown = (e) => {
-            if (uiLocked || this.animatingTrick || this.engine.currentTurn !== mySeat || this.engine.phase !== 'PLAYING') return;
+            if (e.button !== undefined && e.button !== 0) return;
+            if (uiLocked || this.animatingTrick || this.animatingReveal || this.dealingAnimationActive || mySeat === 99 || this.engine.currentTurn !== mySeat || this.engine.phase !== 'PLAYING') return;
             startX = e.clientX;
             startY = e.clientY;
             startTime = performance.now();
@@ -534,6 +642,16 @@ export class UIController {
             }
         };
 
+        const onPointerCancel = (e) => {
+            if (!isDragging) return;
+            isDragging = false;
+            this.isCardDragging = false;
+            try { cardEl.releasePointerCapture(e.pointerId); } catch(err) {}
+            cardEl.classList.remove('dragging-card');
+            if (centerTable) centerTable.classList.remove('drag-target-active');
+            snapBackCard();
+        };
+
         const onPointerUp = (e) => {
             if (!isDragging) return;
             isDragging = false;
@@ -542,8 +660,8 @@ export class UIController {
             cardEl.classList.remove('dragging-card');
             if (centerTable) centerTable.classList.remove('drag-target-active');
 
-            if (uiLocked || this.animatingTrick || this.engine.currentTurn !== mySeat || this.engine.phase !== 'PLAYING') {
-                if (window.gsap) gsap.to(cardEl, { x: 0, y: 0, scale: 1, duration: 0.2, clearProps: "x,y" });
+            if (uiLocked || this.animatingTrick || this.animatingReveal || this.dealingAnimationActive || mySeat === 99 || this.engine.currentTurn !== mySeat || this.engine.phase !== 'PLAYING') {
+                snapBackCard();
                 return;
             }
 
@@ -552,12 +670,21 @@ export class UIController {
             let dt = Math.max(1, performance.now() - startTime);
             let vy = (dy / dt) * 1000;
 
-            clearTimeout(window._uiLockSafetyTimer);
-            window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 2000);
-
             if (hasMoved && (dy < -55 || vy < -220)) {
                 // Flick to play onto table
                 uiLocked = true;
+                clearTimeout(window._uiLockSafetyTimer);
+                window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 2000);
+                const commitFlick = () => {
+                    if (this.engine.phase !== 'PLAYING' || this.engine.currentTurn !== mySeat) {
+                        uiLocked = false;
+                        return;
+                    }
+                    if (autoPlaySeats[mySeat]) { this.resumeManualControl(); }
+                    if (typeof mySeat !== 'undefined' && mySeat >= 0 && mySeat < 4) consecutiveTimeouts[mySeat] = 0;
+                    if (gameMode === 'multi') sendNetMessage({type:'PLAY_CARD', player: mySeat, cardIndex: cardIndex});
+                    else { this.engine.playCard(mySeat, cardIndex); this.gameLoop(); }
+                };
                 if (window.gsap) {
                     gsap.to(cardEl, {
                         y: dy - 90,
@@ -565,48 +692,24 @@ export class UIController {
                         scale: 0.95,
                         duration: 0.24,
                         ease: "power2.in",
-                        onComplete: () => {
-                            if (autoPlaySeats[mySeat]) { this.resumeManualControl(); }
-                            if (typeof mySeat !== 'undefined' && mySeat >= 0 && mySeat < 4) consecutiveTimeouts[mySeat] = 0;
-                            if (gameMode === 'multi') sendNetMessage({type:'PLAY_CARD', player: mySeat, cardIndex: cardIndex});
-                            else { this.engine.playCard(mySeat, cardIndex); this.gameLoop(); }
-                        }
+                        onComplete: commitFlick
                     });
                 } else {
-                    if (autoPlaySeats[mySeat]) { this.resumeManualControl(); }
-                            if (gameMode === 'multi') sendNetMessage({type:'PLAY_CARD', player: mySeat, cardIndex: cardIndex});
-                    else { this.engine.playCard(mySeat, cardIndex); this.gameLoop(); }
+                    commitFlick();
                 }
             } else if (!hasMoved) {
                 // Click/tap to play
                 this.playCardFromUI(cardIndex, cardEl);
             } else {
                 // Snap back into hand
-                if (window.gsap) {
-                    gsap.to(cardEl, {
-                        x: 0,
-                        y: 0,
-                        scale: 1,
-                        rotation: baseRot,
-                        duration: 0.24,
-                        ease: "back.out(2)",
-                        clearProps: "x,y,scale,rotation",
-                        onComplete: () => {
-                            cardEl.style.transform = 'rotate(var(--rot)) translateY(var(--y-lift))';
-                            cardEl.style.zIndex = (cardIndex + 10).toString();
-                        }
-                    });
-                } else {
-                    cardEl.style.transform = 'rotate(var(--rot)) translateY(var(--y-lift))';
-                    cardEl.style.zIndex = (cardIndex + 10).toString();
-                }
+                snapBackCard();
             }
         };
 
         cardEl.addEventListener('pointerdown', onPointerDown);
         cardEl.addEventListener('pointermove', onPointerMove);
         cardEl.addEventListener('pointerup', onPointerUp);
-        cardEl.addEventListener('pointercancel', onPointerUp);
+        cardEl.addEventListener('pointercancel', onPointerCancel);
     }
 
     attachMagneticScrub(row) {
@@ -732,8 +835,8 @@ export class UIController {
 
     onVaultTokenClick() {
         if (this.engine.trumpRevealed) return;
-        if (this.engine.highestBidder !== mySeat) {
-            if (this.engine.canRevealTrump(mySeat)) {
+        if (mySeat === 99 || this.engine.highestBidder !== mySeat) {
+            if (mySeat !== 99 && this.engine.canRevealTrump(mySeat)) {
                 this.onAskRevealClick();
                 return;
             }
@@ -765,7 +868,7 @@ export class UIController {
             if (nextPlayer === mySeat || this.engine.phase !== 'PLAYING') return;
             let hand = this.engine.players[nextPlayer] || [];
             let valids = this.engine.getValidPlayIndices(nextPlayer);
-            let legalCards = valids.map(i => `${hand[i].rank}${hand[i].suit}`);
+            let legalCards = valids.filter(i => hand[i]).map(i => `${hand[i].rank}${hand[i].suit}`);
             let excluded = Array.from(this.engine.bidderExcludedTrumps || []);
 
             let stateSnapshot = {
@@ -775,7 +878,7 @@ export class UIController {
                 trumpSuit: this.engine.trumpSuit,
                 excludedTrumps: excluded,
                 legalCards: legalCards,
-                currentTrick: (this.engine.trickCards || []).map(tc => ({ seat: COMPASS_FULL[tc.player], card: `${tc.card.rank}${tc.card.suit}` })),
+                currentTrick: (this.engine.trickCards || []).filter(tc => tc && tc.card).map(tc => ({ seat: COMPASS_FULL[tc.player], card: `${tc.card.rank}${tc.card.suit}` })),
                 teamPoints: { NS: this.engine.t1TrickPts, EW: this.engine.t2TrickPts },
                 opponentProfile: this.engine.getOpponentProfile()
             };
@@ -807,7 +910,13 @@ export class UIController {
         if (!badgeEl) return;
         let existingSvg = badgeEl.querySelector('.turn-urgency-svg');
         if (!isCurrent) {
-            if (existingSvg) existingSvg.remove();
+            if (existingSvg) {
+                if (window.gsap) {
+                    const existingRect = existingSvg.querySelector('.turn-urgency-rect');
+                    if (existingRect) gsap.killTweensOf(existingRect);
+                }
+                existingSvg.remove();
+            }
             return;
         }
 
@@ -914,7 +1023,7 @@ export class UIController {
         const pill = document.getElementById('trick-hud-pill');
         const ptsPill = document.getElementById('trick-pts-pill');
         const winPill = document.getElementById('trick-winner-pill');
-        let t = I18N[currentLang];
+        let t = I18N[currentLang] || I18N.en;
 
         if (this.engine.phase === 'DEALING_1' || this.engine.phase === 'DEALING_2') {
             this.clearTrickWinnerHalo();
@@ -967,7 +1076,7 @@ export class UIController {
             this.updateTrickWinnerHalo(winner);
             let pts = this.engine._countPointsInTrick();
             let myTeam = (mySeat === 0 || mySeat === 2 || mySeat === 99) ? 1 : 2;
-            let winTeam = (winner.player === 0 || winner.player === 2) ? 1 : 2;
+            let winTeam = winner ? ((winner.player === 0 || winner.player === 2) ? 1 : 2) : myTeam;
             let isUserTeam = (winTeam === myTeam);
 
             // Render Center Trick Winner Pill
@@ -1033,7 +1142,7 @@ export class UIController {
             if (this.engine.trickCards.length > 0 && this.engine.leadSuit) {
                 let s = this.engine.leadSuit;
                 let isRed = (s === '♥' || s === '♦');
-                let hasTrumpCut = this.engine.trumpRevealed && this.engine.trickCards.some(tc => tc.card && tc.card.suit === this.engine.trumpSuit && tc.card.suit !== this.engine.leadSuit);
+                let hasTrumpCut = this.engine.trumpRevealed && this.engine.trickCards.some(tc => tc && tc.card && tc.card.suit === this.engine.trumpSuit && tc.card.suit !== this.engine.leadSuit);
                 watermark.className = `visible ${hasTrumpCut ? 'trump-cut-active' : ''}`;
                 watermark.innerHTML = `
                     <div class="lead-watermark-symbol ${isRed ? 'red' : 'black'}">${s}</div>
@@ -1066,60 +1175,68 @@ export class UIController {
         }
 
         let showT1First = (mySeat === 0 || mySeat === 2 || mySeat === 99);
-        document.getElementById('t1-game-pts').innerHTML = this.generateGamePointsHTML(showT1First ? this.engine.t1GamePts : this.engine.t2GamePts);
-        document.getElementById('t2-game-pts').innerHTML = this.generateGamePointsHTML(showT1First ? this.engine.t2GamePts : this.engine.t1GamePts);
+        const t1GamePtsEl = document.getElementById('t1-game-pts');
+        const t2GamePtsEl = document.getElementById('t2-game-pts');
+        if (t1GamePtsEl) t1GamePtsEl.innerHTML = this.generateGamePointsHTML(showT1First ? this.engine.t1GamePts : this.engine.t2GamePts);
+        if (t2GamePtsEl) t2GamePtsEl.innerHTML = this.generateGamePointsHTML(showT1First ? this.engine.t2GamePts : this.engine.t1GamePts);
 
         this.updateNumberAnim('t1-trick-pts', showT1First ? this.engine.t1TrickPts : this.engine.t2TrickPts);
         this.updateNumberAnim('t2-trick-pts', showT1First ? this.engine.t2TrickPts : this.engine.t1TrickPts);
         
         const t1Target = document.getElementById('t1-bid-target');
         const t2Target = document.getElementById('t2-bid-target');
-        document.getElementById('pair-badge').style.display = this.engine.pairDeclared ? 'inline-block' : 'none';
+        const pairBadgeEl = document.getElementById('pair-badge');
+        if (pairBadgeEl) pairBadgeEl.style.display = this.engine.pairDeclared ? 'inline-block' : 'none';
         
         if (this.engine.highestBidder !== -1) {
             let bidTeam = (this.engine.highestBidder === mySeat || this.engine.highestBidder === (mySeat+2)%4) ? 1 : 2;
             if(mySeat === 99) bidTeam = (this.engine.highestBidder === 0 || this.engine.highestBidder === 2) ? 1 : 2;
             
-            if (bidTeam === 1) { t1Target.style.display = 'inline-block'; t1Target.innerText = `🎯 ${this.engine.currentBid}`; t2Target.style.display = 'none'; } 
-            else { t2Target.style.display = 'inline-block'; t2Target.innerText = `🎯 ${this.engine.currentBid}`; t1Target.style.display = 'none'; }
+            if (bidTeam === 1) {
+                if (t1Target) { t1Target.style.display = 'inline-block'; t1Target.innerText = `🎯 ${this.engine.currentBid}`; }
+                if (t2Target) t2Target.style.display = 'none';
+            } else {
+                if (t2Target) { t2Target.style.display = 'inline-block'; t2Target.innerText = `🎯 ${this.engine.currentBid}`; }
+                if (t1Target) t1Target.style.display = 'none';
+            }
         } else {
-            t1Target.style.display = 'none'; t2Target.style.display = 'none';
+            if (t1Target) t1Target.style.display = 'none';
+            if (t2Target) t2Target.style.display = 'none';
         }
 
-        let t = I18N[currentLang];
+        let t = I18N[currentLang] || I18N.en;
+        const bidStatusEl = document.getElementById('bid-status');
+        const trumpStatusEl = document.getElementById('trump-status');
         if (this.engine.phase === 'DEALING_1' || this.engine.phase === 'DEALING_2') {
             let isRound2 = (this.engine.phase === 'DEALING_2');
-            document.getElementById('bid-status').innerText = isRound2 
+            if (bidStatusEl) bidStatusEl.innerText = isRound2 
                 ? (currentLang === 'hi' ? 'अंतिम राउंड' : 'Final Round') 
                 : (currentLang === 'hi' ? 'न्यूनतम बोली: 16' : 'Min Bid: 16');
-            document.getElementById('trump-status').innerText = isRound2
+            if (trumpStatusEl) trumpStatusEl.innerText = isRound2
                 ? (currentLang === 'hi' ? 'चरण 2 • 4 पत्ते' : 'Phase 2 • Dealing 4 Cards')
                 : (currentLang === 'hi' ? 'चरण 1 • 4 पत्ते' : 'Phase 1 • Dealing 4 Cards');
         } else if (this.engine.phase === 'BIDDING') {
-            document.getElementById('bid-status').innerText = this.engine.highestBidder === -1 ? t.bidding : `BID: ${this.engine.currentBid} (${COMPASS_SHORT[this.engine.highestBidder]})`;
-            document.getElementById('trump-status').innerText = t.phase1;
+            if (bidStatusEl) bidStatusEl.innerText = this.engine.highestBidder === -1 ? t.bidding : `BID: ${this.engine.currentBid} (${COMPASS_SHORT[this.engine.highestBidder]})`;
+            if (trumpStatusEl) trumpStatusEl.innerText = t.phase1;
         } else if (this.engine.highestBidder !== -1) {
-            document.getElementById('bid-status').innerText = `${this.engine.currentBid} (${COMPASS_SHORT[this.engine.highestBidder]})`;
+            if (bidStatusEl) bidStatusEl.innerText = `${this.engine.currentBid} (${COMPASS_SHORT[this.engine.highestBidder]})`;
             if (this.engine.trumpRevealed) {
-                const tpEl = document.getElementById('trump-status');
-                if (tpEl) {
+                if (trumpStatusEl) {
                     const suit = this.engine.trumpSuit || '♠';
                     const suitColor = (suit === '♥' || suit === '♦') ? '#ef4444' : '#38bdf8';
-                    tpEl.style.display = 'inline-block';
-                    tpEl.innerHTML = `${t.trump}: <span style="color:${suitColor}; font-size:0.95rem; font-weight:bold;">${suit}</span>`;
+                    trumpStatusEl.style.display = 'inline-block';
+                    trumpStatusEl.innerHTML = `${t.trump}: <span style="color:${suitColor}; font-size:0.95rem; font-weight:bold;">${suit}</span>`;
                 }
             } else if (mySeat === this.engine.highestBidder && this.engine.trumpSuit) {
                 const suit = this.engine.trumpSuit; const suitColor = (suit === '♥' || suit === '♦') ? '#ef4444' : '#38bdf8';
-                const tpEl = document.getElementById('trump-status');
-                if (tpEl) {
-                    tpEl.style.display = 'inline-block';
-                    tpEl.innerHTML = `${t.trump}: <span style="color:${suitColor}; font-size:0.95rem; font-weight:bold;">${suit}</span> (${currentLang === 'hi' ? 'गुप्त' : 'Secret'})`;
+                if (trumpStatusEl) {
+                    trumpStatusEl.style.display = 'inline-block';
+                    trumpStatusEl.innerHTML = `${t.trump}: <span style="color:${suitColor}; font-size:0.95rem; font-weight:bold;">${suit}</span> (${currentLang === 'hi' ? 'गुप्त' : 'Secret'})`;
                 }
             } else {
-                const tpEl = document.getElementById('trump-status');
-                if (tpEl) {
-                    tpEl.style.display = 'inline-block';
-                    tpEl.innerText = t.secretTrump;
+                if (trumpStatusEl) {
+                    trumpStatusEl.style.display = 'inline-block';
+                    trumpStatusEl.innerText = t.secretTrump;
                 }
             }
         }
@@ -1170,7 +1287,11 @@ export class UIController {
 
             const activeBubble = el.querySelector('.speech-bubble');
             const activeFloatBid = el.querySelector('.floating-seat-bid');
-            el.innerHTML = `<div class="${badgeClass}">${this.playerNames[actualPlayerIndex]}${bidderCrown} <span class="card-cnt" id="badge-cnt-${actualPlayerIndex}">${displayedCount}</span></div>${bidBadge}`; 
+            if (actualPlayerIndex === mySeat && mySeat !== 99 && this.isCardDragging) {
+                this.isCardDragging = false;
+            }
+            const safePlayerName = this._escapeHtml(this.playerNames[actualPlayerIndex]);
+            el.innerHTML = `<div class="${badgeClass}">${safePlayerName}${bidderCrown} <span class="card-cnt" id="badge-cnt-${actualPlayerIndex}">${displayedCount}</span></div>${bidBadge}`; 
             const badgeEl = el.querySelector('.player-badge');
             if (activeBubble) el.appendChild(activeBubble);
             if (activeFloatBid && badgeEl) badgeEl.appendChild(activeFloatBid);
@@ -1387,7 +1508,11 @@ export class UIController {
 
                     // Seamless transition: reveal card in hand the instant flyer lands
                     const onCardLanded = () => {
-                        const liveTarget = document.querySelector(`[data-seat="${seatInfo.actualPlayerIndex}"][data-card-idx="${cardIndex}"]`) || targetCardEl;
+                        if (dealToken !== this._dealAnimSeq) {
+                            flyer.remove();
+                            return;
+                        }
+                        const liveTarget = document.querySelector(`.hand [data-seat="${seatInfo.actualPlayerIndex}"][data-card-idx="${cardIndex}"]`) || targetCardEl;
                         if (liveTarget) {
                             liveTarget.style.visibility = 'visible';
                             liveTarget.style.opacity = '1';
@@ -1400,6 +1525,7 @@ export class UIController {
                                 gsap.fromTo(liveTarget,
                                     { scale: 1.08 },
                                     { scale: 1, duration: 0.16, ease: "power2.out", clearProps: "scale", onComplete: () => {
+                                        if (dealToken !== this._dealAnimSeq) return;
                                         liveTarget.style.transform = isMe
                                             ? 'rotate(var(--rot)) translateY(var(--y-lift))'
                                             : 'translate3d(0, 0, 0)';
@@ -1437,7 +1563,8 @@ export class UIController {
                             }
                         );
                     } else {
-                        setTimeout(onCardLanded, 350);
+                        let fallbackTimer = setTimeout(onCardLanded, 350);
+                        this.dealFlyerTimers.push(fallbackTimer);
                     }
                 }, dealDelay * 1000);
                 this.dealFlyerTimers.push(fTimer);
@@ -1459,7 +1586,7 @@ export class UIController {
                     onComplete: () => {
                         if (dealToken !== this._dealAnimSeq) return;
                         dealLayer.innerHTML = '';
-                        document.querySelectorAll('[data-seat]').forEach(c => {
+                        document.querySelectorAll('.hand [data-seat]').forEach(c => {
                             c.style.visibility = 'visible';
                             c.style.opacity = '1';
                             if (c.classList.contains('card-back')) {
@@ -1478,7 +1605,7 @@ export class UIController {
             } else {
                 if (dealToken !== this._dealAnimSeq) return;
                 dealLayer.innerHTML = '';
-                document.querySelectorAll('[data-seat]').forEach(c => {
+                document.querySelectorAll('.hand [data-seat]').forEach(c => {
                     c.style.visibility = 'visible';
                     c.style.opacity = '1';
                 });
@@ -1680,6 +1807,7 @@ export class UIController {
 
         // Compute desired card keys including current visualPos (so orientation toggles update positions!)
         const desiredKeys = trickCards.map(play => {
+            if (!play || !play.card) return '';
             const vp = getVisualPosition(play.player);
             return `${play.player}_${play.card.rank}_${play.card.suit}_vp${vp}`;
         });
@@ -1707,7 +1835,7 @@ export class UIController {
         while (table.children.length < trickCards.length) {
             let indexToRender = table.children.length;
             let play = trickCards[indexToRender];
-            if (play) {
+            if (play && play.card) {
                 const vp = getVisualPosition(play.player);
                 this.renderPlayedCard(play.card, play.player, staggerCount * 0.30);
                 const lastChild = table.lastElementChild;
@@ -1723,16 +1851,19 @@ export class UIController {
 
     playRoyalPairAnimation(pIndex, onComplete) {
         triggerHaptic('pair');
+        this.clearActivePairAnimation();
+        const pairToken = this._pairAnimSeq;
         const splash = document.getElementById('royal-pair-splash');
         if (!splash) {
-            if (onComplete) onComplete();
+            if (typeof onComplete === 'function') onComplete();
             return;
         }
 
         let speedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
-        let pName = (pIndex === mySeat && mySeat !== 99) 
+        let rawName = (pIndex === mySeat && mySeat !== 99) 
             ? (currentLang === 'hi' ? 'आपने' : 'You')
             : (this.playerNames[pIndex] || COMPASS_FULL[pIndex] || `Player ${pIndex}`);
+        let pName = this._escapeHtml(rawName);
 
         let team = (pIndex === 0 || pIndex === 2) ? 1 : 2;
         let biddingTeam = (this.engine.highestBidder === 0 || this.engine.highestBidder === 2) ? 1 : 2;
@@ -1821,29 +1952,36 @@ export class UIController {
             );
 
             let holdDuration = Math.round(2200 * speedMult);
-            setTimeout(() => {
+            this._pairTimer = setTimeout(() => {
+                this._pairTimer = null;
+                if (pairToken !== this._pairAnimSeq) return;
                 gsap.to(splash, {
                     scale: 0.85,
                     opacity: 0,
                     duration: 0.32,
                     ease: "power2.in",
                     onComplete: () => {
+                        if (pairToken !== this._pairAnimSeq) return;
                         splash.style.display = 'none';
-                        if (onComplete) onComplete();
+                        if (typeof onComplete === 'function') onComplete();
                     }
                 });
             }, holdDuration);
         } else {
-            setTimeout(() => {
+            this._pairTimer = setTimeout(() => {
+                this._pairTimer = null;
+                if (pairToken !== this._pairAnimSeq) return;
                 splash.style.display = 'none';
-                if (onComplete) onComplete();
+                if (typeof onComplete === 'function') onComplete();
             }, Math.round(2200 * speedMult));
         }
     }
 
     playTrumpRevealAnimation(suit) {
         triggerHaptic('reveal');
+        this.clearActiveRevealAnimation();
         this.animatingReveal = true;
+        const revealToken = this._revealAnimSeq;
         const blast = document.getElementById('dramatic-reveal');
         if (!blast) {
             this.animatingReveal = false;
@@ -1852,22 +1990,20 @@ export class UIController {
         }
 
         // Failsafe timeout so a backgrounded tab or interrupted GSAP tween can never deadlock animatingReveal
-        clearTimeout(this._revealFailsafeTimer);
         this._revealFailsafeTimer = setTimeout(() => {
-            if (this.animatingReveal) {
+            if (this.animatingReveal && revealToken === this._revealAnimSeq) {
                 console.warn('[playTrumpRevealAnimation] Failsafe timeout triggered, clearing reveal lock.');
-                blast.style.display = 'none';
-                blast.style.pointerEvents = 'none';
-                this.animatingReveal = false;
+                this.clearActiveRevealAnimation();
                 this.applyPendingMasterState();
                 this.gameLoop();
             }
-        }, Math.round(4500 * (window.GAME_SPEED_MULTIPLIER || 1.0)));
+        }, Math.max(2500, Math.round(4500 * (window.GAME_SPEED_MULTIPLIER || 1.0))));
 
         try {
             let speedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
             let caller = (this.engine.justRevealedBy >= 0) ? this.engine.justRevealedBy : (this.engine.justRevealedByPlayer >= 0 ? this.engine.justRevealedByPlayer : 0);
-            let callerName = (caller === 0) ? (currentLang === 'hi' ? 'आपने' : 'You') : (this.playerNames[caller] || COMPASS_FULL[caller] || 'Opponent');
+            let rawCallerName = (caller === mySeat && mySeat !== 99) ? (currentLang === 'hi' ? 'आपने' : 'You') : (this.playerNames[caller] || COMPASS_FULL[caller] || 'Opponent');
+            let callerName = this._escapeHtml(rawCallerName);
             if (typeof showGameToast === 'function') {
                 showGameToast(`🚨 ${callerName} revealed Trump: ${suit}!`, 3000);
             }
@@ -1910,7 +2046,8 @@ export class UIController {
 
             // Step 1: Pause table for 400ms * speedMult before dramatic 3D card flip
             let pause1 = Math.round(400 * speedMult);
-            setTimeout(() => {
+            const t1 = setTimeout(() => {
+                if (revealToken !== this._revealAnimSeq) return;
                 const cardEl = document.getElementById('trump-reveal-3d-card');
                 playSound('reveal');
 
@@ -1951,7 +2088,8 @@ export class UIController {
 
                 // Step 2: Hold revealed card for 850ms * speedMult
                 let holdDuration = Math.round(850 * speedMult);
-                setTimeout(() => {
+                const t2 = setTimeout(() => {
+                    if (revealToken !== this._revealAnimSeq) return;
                     // Step 3: Card slides smoothly back and blast fades
                     if (cardEl && window.gsap) {
                         gsap.to(cardEl, {
@@ -1963,10 +2101,8 @@ export class UIController {
                         });
                     }
                     const finishReveal = () => {
-                        clearTimeout(this._revealFailsafeTimer);
-                        blast.style.display = 'none';
-                        blast.style.pointerEvents = 'none';
-                        this.animatingReveal = false;
+                        if (revealToken !== this._revealAnimSeq) return;
+                        this.clearActiveRevealAnimation();
                         this.applyPendingMasterState();
                         this.gameLoop();
                     };
@@ -1979,16 +2115,16 @@ export class UIController {
                             onComplete: finishReveal
                         });
                     } else {
-                        setTimeout(finishReveal, Math.round(350 * speedMult));
+                        const t3 = setTimeout(finishReveal, Math.round(350 * speedMult));
+                        this._revealTimers.push(t3);
                     }
                 }, holdDuration);
+                this._revealTimers.push(t2);
             }, pause1);
+            this._revealTimers.push(t1);
         } catch (err) {
             console.error("Trump reveal animation error:", err);
-            clearTimeout(this._revealFailsafeTimer);
-            blast.style.display = 'none';
-            blast.style.pointerEvents = 'none';
-            this.animatingReveal = false;
+            this.clearActiveRevealAnimation();
             this.applyPendingMasterState();
             this.gameLoop();
         }
@@ -1998,7 +2134,7 @@ export class UIController {
         if (!this.engine.trickCards || this.engine.trickCards.length < 4) {
             this.animatingTrick = false;
             let totalRemaining = this.engine.players.reduce((sum, p) => sum + (p ? p.length : 0), 0);
-            this.engine.phase = (totalRemaining === 0 && this.engine.roundTricks.length >= 8) ? 'ROUND_OVER' : 'PLAYING';
+            this.engine.phase = (totalRemaining === 0 && (this.engine.roundTricks || []).length >= 8) ? 'ROUND_OVER' : 'PLAYING';
             this.gameLoop();
             return;
         }
@@ -2007,7 +2143,7 @@ export class UIController {
         const animToken = this._trickAnimSeq;
         let speedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
 
-        // Watchdog Safety (5s): Guarantees table cards NEVER stay frozen
+        // Watchdog Safety: Guarantees table cards NEVER stay frozen
         this._trickAnimationWatchdog = setTimeout(() => {
             if (this.animatingTrick && animToken === this._trickAnimSeq) {
                 console.warn("Watchdog: Trick animation exceeded timeout, forcing resolution!");
@@ -2017,17 +2153,7 @@ export class UIController {
                 this.clearTrickWinnerHalo();
                 if (this.engine.trickCards && this.engine.trickCards.length === 4) {
                     this.engine.resolveTrick();
-                // Update in-table docked trick history
-                const dock = document.getElementById('recent-trick-dock');
-                const dockText = document.getElementById('recent-trick-dock-text');
-                if (dock && dockText && this.engine.roundTricks && this.engine.roundTricks.length > 0) {
-                    let lastTrk = this.engine.roundTricks[this.engine.roundTricks.length - 1];
-                    let wName = (typeof getCompassShort === 'function' ? getCompassShort(lastTrk.winningPlayer) : COMPASS_SHORT[lastTrk.winningPlayer]) || `P${lastTrk.winningPlayer}`;
-                    let isMine = (lastTrk.winningPlayer === mySeat);
-                    let prefix = isMine ? '🏆 You won trick' : `🃏 ${wName} won trick`;
-                    dockText.innerHTML = `${prefix} (+${lastTrk.points} pts) &bull; <span style="opacity:0.7;">History ▾</span>`;
-                    dock.style.display = 'inline-flex';
-                }
+                    this.updateRecentTrickDock();
                     if (typeof flashTrickHUD === 'function') flashTrickHUD();
                 }
                 if (isHost) this.broadcastGameState();
@@ -2035,7 +2161,7 @@ export class UIController {
                 this.applyPendingMasterState();
                 this.gameLoop();
             }
-        }, Math.round(7500 * speedMult));
+        }, Math.max(3000, Math.round(7500 * speedMult)));
 
         const table = document.getElementById('center-table');
         if (!table) {
@@ -2137,6 +2263,7 @@ export class UIController {
                                 this.clearTrickWinnerHalo();
                                 if (this.engine.trickCards && this.engine.trickCards.length === 4) {
                                     this.engine.resolveTrick();
+                                    this.updateRecentTrickDock();
                                     if (typeof flashTrickHUD === 'function') flashTrickHUD();
                                 }
                                 if (isHost) {
@@ -2222,6 +2349,7 @@ export class UIController {
                         this.clearTrickWinnerHalo();
                         if (this.engine.trickCards && this.engine.trickCards.length === 4) {
                             this.engine.resolveTrick();
+                            this.updateRecentTrickDock();
                             if (typeof flashTrickHUD === 'function') flashTrickHUD();
                         }
                         if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner();
@@ -2244,6 +2372,7 @@ export class UIController {
                     this.clearTrickWinnerHalo();
                     if (this.engine.trickCards && this.engine.trickCards.length === 4) {
                         this.engine.resolveTrick();
+                        this.updateRecentTrickDock();
                         if (typeof flashTrickHUD === 'function') flashTrickHUD();
                     }
                     if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner();
@@ -2351,7 +2480,8 @@ export class UIController {
         this.turnCountdownTimer = setInterval(() => {
             const remainingMs = Math.max(0, deadline - Date.now());
             const secLeft = Math.ceil(remainingMs / 1000);
-            const ratio = Math.max(0, Math.min(1, remainingMs / durationMs));
+            const safeDuration = Math.max(1, Number(durationMs) || 1000);
+            const ratio = Math.max(0, Math.min(1, remainingMs / safeDuration));
 
             // Update SVG ring & state classes (normal -> warning <= 10s -> critical <= 5s)
             this.updateTurnRingUI(seat, secLeft, ratio, circumference);
@@ -2360,7 +2490,11 @@ export class UIController {
                 lastWholeSec = secLeft;
                 if (seat === mySeat && secLeft > 0 && secLeft <= 5) {
                     this.playTimerTickSound(secLeft === 1);
-                    if (navigator.vibrate) navigator.vibrate(25);
+                    try {
+                        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                            navigator.vibrate(25);
+                        }
+                    } catch (e) {}
                 }
             }
 
@@ -2589,7 +2723,7 @@ export class UIController {
                 }, freezeDuration);
             } else {
                 let totalRemaining = this.engine.players.reduce((sum, p) => sum + (p ? p.length : 0), 0);
-                this.engine.phase = (totalRemaining === 0 && (this.engine.roundTricks.length >= 8 || !isHost)) ? 'ROUND_OVER' : 'PLAYING';
+                this.engine.phase = (totalRemaining === 0 && ((this.engine.roundTricks || []).length >= 8 || !isHost)) ? 'ROUND_OVER' : 'PLAYING';
                 this.gameLoop();
             }
             return;
@@ -2663,13 +2797,15 @@ export class UIController {
         // Safety timeout for remote human players during bidding: auto-pass after 32s to prevent match freezes
         if (isHost && gameMode === 'multi' && !isAITurn && this.engine.phase === 'BIDDING') {
             if (this.humanBidTimeout) { clearTimeout(this.humanBidTimeout); this.humanBidTimeout = null; }
+            const timedSeat = this.engine.currentTurn;
+            const timedRoundId = this.engine.roundId || 1;
             this.humanBidTimeout = setTimeout(() => {
-                if (this.engine.phase === 'BIDDING' && !humanSeats.includes(this.engine.currentTurn)) return;
-                if (this.engine.phase === 'BIDDING' && this.engine.currentTurn !== mySeat) {
-                    this.renderLog(`⚠️ Turn timeout: Auto-passed for seat ${COMPASS_FULL[this.engine.currentTurn]}`);
-                    this.engine.submitBid(this.engine.currentTurn, 'Pass');
-                    this.gameLoop();
-                }
+                this.humanBidTimeout = null;
+                if ((this.engine.roundId || 1) !== timedRoundId || this.engine.phase !== 'BIDDING' || this.engine.currentTurn !== timedSeat) return;
+                if (!humanSeats.includes(timedSeat) || timedSeat === mySeat) return;
+                this.renderLog(`⚠️ Turn timeout: Auto-passed for seat ${COMPASS_FULL[timedSeat]}`);
+                this.engine.submitBid(timedSeat, 'Pass');
+                this.gameLoop();
             }, 32000);
         } else if (this.humanBidTimeout) {
             clearTimeout(this.humanBidTimeout); this.humanBidTimeout = null;
@@ -2678,6 +2814,7 @@ export class UIController {
         // 4. AI BOT TURNS (Single-player or Host in multi)
         if (isAITurn && (gameMode === 'ai' || (gameMode === 'multi' && isHost))) {
             let turnPlayer = this.engine.currentTurn;
+            const aiRoundId = this.engine.roundId || 1;
 
             // Prevent re-entrant double worker calls
             if (this.isAIThinking) return;
@@ -2687,6 +2824,10 @@ export class UIController {
                 (async () => {
                     try {
                         let val = await this.engine.getAIBidAsync();
+                        if ((this.engine.roundId || 1) !== aiRoundId || this.engine.phase !== 'BIDDING' || this.engine.currentTurn !== turnPlayer) {
+                            this.isAIThinking = false;
+                            return;
+                        }
                         let speedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
                         let delay;
                         if (val === 'Pass') {
@@ -2701,7 +2842,7 @@ export class UIController {
                         this.aiTimer = setTimeout(() => {
                             this.isAIThinking = false;
                             this.aiTimer = null;
-                            if (this.engine.phase !== 'BIDDING' || this.engine.currentTurn !== turnPlayer) {
+                            if ((this.engine.roundId || 1) !== aiRoundId || this.engine.phase !== 'BIDDING' || this.engine.currentTurn !== turnPlayer) {
                                 this.gameLoop();
                                 return;
                             }
@@ -2713,7 +2854,9 @@ export class UIController {
                         console.warn("AI Bid error, using pass:", err);
                         this.isAIThinking = false;
                         this.aiTimer = null;
-                        this.engine.submitBid(turnPlayer, 'Pass');
+                        if ((this.engine.roundId || 1) === aiRoundId && this.engine.phase === 'BIDDING' && this.engine.currentTurn === turnPlayer) {
+                            this.engine.submitBid(turnPlayer, 'Pass');
+                        }
                         this.gameLoop();
                     }
                 })();
@@ -2723,6 +2866,10 @@ export class UIController {
                 (async () => {
                     try {
                         let suit = await this.engine.getAITrumpAsync();
+                        if ((this.engine.roundId || 1) !== aiRoundId || this.engine.phase !== 'SET_TRUMP' || this.engine.currentTurn !== turnPlayer) {
+                            this.isAIThinking = false;
+                            return;
+                        }
                         let beh = this.engine.lastBotBehavior;
                         let delay = (beh && beh.preThinkDelayMs) ? beh.preThinkDelayMs : (1400 + Math.floor(Math.random() * 400));
                         delay = Math.round(delay * (window.GAME_SPEED_MULTIPLIER || 1.0));
@@ -2730,7 +2877,7 @@ export class UIController {
                         this.aiTimer = setTimeout(() => {
                             this.isAIThinking = false;
                             this.aiTimer = null;
-                            if (this.engine.phase !== 'SET_TRUMP' || this.engine.currentTurn !== turnPlayer) {
+                            if ((this.engine.roundId || 1) !== aiRoundId || this.engine.phase !== 'SET_TRUMP' || this.engine.currentTurn !== turnPlayer) {
                                 this.gameLoop();
                                 return;
                             }
@@ -2741,8 +2888,10 @@ export class UIController {
                         console.warn("AI Trump error, picking fallback:", err);
                         this.isAIThinking = false;
                         this.aiTimer = null;
-                        let suit = this.engine.getAITrump();
-                        this.engine.setTrump(suit);
+                        if ((this.engine.roundId || 1) === aiRoundId && this.engine.phase === 'SET_TRUMP' && this.engine.currentTurn === turnPlayer) {
+                            let suit = this.engine.getAITrump();
+                            this.engine.setTrump(suit);
+                        }
                         this.gameLoop();
                     }
                 })();
@@ -2756,6 +2905,7 @@ export class UIController {
                         broadcastNetMessage({ type: 'UI_EVENT', pairEvent: { player: turnPlayer } });
                     }
                     this.playRoyalPairAnimation(turnPlayer, () => {
+                        if ((this.engine.roundId || 1) !== aiRoundId || this.engine.phase !== 'PLAYING' || this.engine.currentTurn !== turnPlayer) return;
                         this.engine.declarePair(turnPlayer);
                         if (gameMode === 'multi' && isHost) this.broadcastGameState();
                         this.syncTable();
@@ -2765,11 +2915,12 @@ export class UIController {
                     return;
                 }
 
-                // AI Watchdog Timer (4.5s): Guarantees the bot will NEVER freeze the table
+                // AI Watchdog Timer: Guarantees the bot will NEVER freeze the table
                 clearTimeout(this._aiWatchdogTimer);
                 this._aiWatchdogTimer = setTimeout(() => {
-                    if (this.isAIThinking && this.engine.phase === 'PLAYING' && this.engine.currentTurn === turnPlayer && !humanSeats.includes(turnPlayer) && turnPlayer !== mySeat) {
+                    if (this.isAIThinking && (this.engine.roundId || 1) === aiRoundId && this.engine.phase === 'PLAYING' && this.engine.currentTurn === turnPlayer && !humanSeats.includes(turnPlayer) && turnPlayer !== mySeat) {
                         console.warn(`Watchdog: Bot ${turnPlayer} took too long, forcing move!`);
+                        if (this._botTellTimer) { clearTimeout(this._botTellTimer); this._botTellTimer = null; }
                         this.resetBotPrePlayTell();
                         this.isAIThinking = false;
                         clearTimeout(this.aiTimer);
@@ -2792,8 +2943,12 @@ export class UIController {
                         let saboteurSeat = (mySeat === 99) ? 3 : (mySeat + 3) % 4;
                         let isSaboteurBluff = (turnPlayer === saboteurSeat && thinkTimeMs >= 1300 * speedMult);
 
-                        setTimeout(() => {
-                            if (this.isAIThinking) this.animateBotPrePlayTell(turnPlayer, isSaboteurBluff);
+                        if (this._botTellTimer) clearTimeout(this._botTellTimer);
+                        this._botTellTimer = setTimeout(() => {
+                            this._botTellTimer = null;
+                            if (this.isAIThinking && (this.engine.roundId || 1) === aiRoundId && this.engine.phase === 'PLAYING' && this.engine.currentTurn === turnPlayer) {
+                                this.animateBotPrePlayTell(turnPlayer, isSaboteurBluff);
+                            }
                         }, stage1Delay);
 
                         // Concurrent calculation
@@ -2806,6 +2961,15 @@ export class UIController {
                             aiDecision = this.engine.getAIPlay();
                         }
 
+                        if ((this.engine.roundId || 1) !== aiRoundId || this.engine.phase !== 'PLAYING' || this.engine.currentTurn !== turnPlayer) {
+                            if (this._botTellTimer) { clearTimeout(this._botTellTimer); this._botTellTimer = null; }
+                            clearTimeout(this._aiWatchdogTimer);
+                            this._aiWatchdogTimer = null;
+                            this.resetBotPrePlayTell();
+                            this.isAIThinking = false;
+                            return;
+                        }
+
                         if (!aiDecision) aiDecision = this.engine.getAIPlay();
 
                         // Match organic human delay with elapsed calculation
@@ -2814,35 +2978,42 @@ export class UIController {
 
                         // Stage 2: Execute card play
                         this.aiTimer = setTimeout(() => {
+                            if (this._botTellTimer) { clearTimeout(this._botTellTimer); this._botTellTimer = null; }
                             clearTimeout(this._aiWatchdogTimer);
                             this._aiWatchdogTimer = null;
                             this.resetBotPrePlayTell();
                             this.isAIThinking = false;
                             this.aiTimer = null;
 
-                            if (this.engine.currentTurn !== turnPlayer || this.engine.phase !== 'PLAYING') {
+                            if ((this.engine.roundId || 1) !== aiRoundId || this.engine.currentTurn !== turnPlayer || this.engine.phase !== 'PLAYING') {
                                 this.gameLoop();
                                 return;
                             }
 
-                            if (aiDecision.reveal && this.engine.canRevealTrump(turnPlayer)) {
+                            if (aiDecision && aiDecision.reveal && this.engine.canRevealTrump(turnPlayer)) {
                                 this.engine.revealTrump(turnPlayer);
                                 this.engine.playCard(turnPlayer, aiDecision.index);
-                            } else {
+                            } else if (aiDecision) {
                                 this.engine.playCard(turnPlayer, aiDecision.index);
+                            } else {
+                                let valids = this.engine.getValidPlayIndices(turnPlayer);
+                                this.engine.playCard(turnPlayer, (valids && valids.length > 0) ? valids[0] : 0);
                             }
                             this.gameLoop();
                         }, remainingWait);
                     } catch (fatalAiErr) {
                         console.error("Fatal bot turn error:", fatalAiErr);
+                        if (this._botTellTimer) { clearTimeout(this._botTellTimer); this._botTellTimer = null; }
                         clearTimeout(this._aiWatchdogTimer);
                         this._aiWatchdogTimer = null;
                         this.resetBotPrePlayTell();
                         this.isAIThinking = false;
                         this.aiTimer = null;
-                        let valids = this.engine.getValidPlayIndices(turnPlayer);
-                        let moveIdx = (valids && valids.length > 0) ? valids[0] : 0;
-                        this.engine.playCard(turnPlayer, moveIdx);
+                        if ((this.engine.roundId || 1) === aiRoundId && this.engine.phase === 'PLAYING' && this.engine.currentTurn === turnPlayer) {
+                            let valids = this.engine.getValidPlayIndices(turnPlayer);
+                            let moveIdx = (valids && valids.length > 0) ? valids[0] : 0;
+                            this.engine.playCard(turnPlayer, moveIdx);
+                        }
                         this.gameLoop();
                     }
                 })();
@@ -2850,28 +3021,34 @@ export class UIController {
         }
 
         // 5. HUMAN PLAYER CONTROLS (Modals & Buttons)
+        const bidModalEl = document.getElementById('bid-modal');
+        const trumpModalEl = document.getElementById('trump-modal');
+        const revealBtnEl = document.getElementById('reveal-btn');
+        const pairBtnEl = document.getElementById('pair-btn');
         if (this.engine.currentTurn === mySeat && mySeat !== 99) {
             if (this.engine.phase === 'BIDDING') this.showBidModal();
             else if (this.engine.phase === 'SET_TRUMP') this.showTrumpModal();
-            else { document.getElementById('bid-modal').style.display = 'none'; document.getElementById('trump-modal').style.display = 'none'; }
+            else {
+                if (bidModalEl) bidModalEl.style.display = 'none';
+                if (trumpModalEl) trumpModalEl.style.display = 'none';
+            }
 
             if (this.engine.phase === 'PLAYING') {
-                const btn = document.getElementById('reveal-btn');
-                let canReveal = this.engine.canRevealTrump(mySeat);
-                btn.style.display = canReveal ? 'block' : 'none';
-
-                const pairBtn = document.getElementById('pair-btn');
-                if (this.engine.canDeclarePair(mySeat)) {
-                    pairBtn.style.display = 'block';
-                } else {
-                    pairBtn.style.display = 'none';
+                if (revealBtnEl) {
+                    revealBtnEl.style.display = this.engine.canRevealTrump(mySeat) ? 'block' : 'none';
                 }
+                if (pairBtnEl) {
+                    pairBtnEl.style.display = this.engine.canDeclarePair(mySeat) ? 'block' : 'none';
+                }
+            } else {
+                if (revealBtnEl) revealBtnEl.style.display = 'none';
+                if (pairBtnEl) pairBtnEl.style.display = 'none';
             }
         } else {
-            document.getElementById('bid-modal').style.display = 'none';
-            document.getElementById('trump-modal').style.display = 'none';
-            document.getElementById('reveal-btn').style.display = 'none';
-            document.getElementById('pair-btn').style.display = 'none';
+            if (bidModalEl) bidModalEl.style.display = 'none';
+            if (trumpModalEl) trumpModalEl.style.display = 'none';
+            if (revealBtnEl) revealBtnEl.style.display = 'none';
+            if (pairBtnEl) pairBtnEl.style.display = 'none';
         }
 
         // Check 0-point hand reshuffle availability for human player
@@ -2887,14 +3064,17 @@ export class UIController {
     }
 
     onReshuffleClick() {
-        if (uiLocked) return;
+        if (uiLocked || mySeat === 99) return;
         let hand = this.engine.players[mySeat] || [];
         let handPts = hand.reduce((s, c) => s + ((c && typeof c.value === 'number') ? c.value : 0), 0);
         if (hand.length !== 4 || handPts > 0 || this.engine.phase !== 'BIDDING') return;
 
         uiLocked = true;
         if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
-        document.getElementById('bid-modal').style.display = 'none';
+        if (this._aiWatchdogTimer) { clearTimeout(this._aiWatchdogTimer); this._aiWatchdogTimer = null; }
+        this.isAIThinking = false;
+        const bidModal = document.getElementById('bid-modal');
+        if (bidModal) bidModal.style.display = 'none';
         const reshuffleBtn = document.getElementById('reshuffle-btn');
         if (reshuffleBtn) reshuffleBtn.style.display = 'none';
 
@@ -2907,7 +3087,12 @@ export class UIController {
         if (gameMode === 'multi') {
             sendNetMessage({ type: 'RESHUFFLE_REQUEST', player: mySeat });
         } else {
+            const reshuffleRoundId = this.engine.roundId || 1;
             setTimeout(() => {
+                if ((this.engine.roundId || 1) !== reshuffleRoundId || this.engine.phase !== 'BIDDING') {
+                    uiLocked = false;
+                    return;
+                }
                 this.engine.reshuffleRound(mySeat);
                 this.gameLoop();
             }, 800);
@@ -2915,19 +3100,22 @@ export class UIController {
     }
 
     onBidSubmit(val) {
+        if (mySeat === 99 || this.engine.phase !== 'BIDDING' || this.engine.currentTurn !== mySeat) return;
         if (typeof mySeat !== 'undefined' && mySeat >= 0 && mySeat < 4) consecutiveTimeouts[mySeat] = 0;
         uiLocked = true;
         clearTimeout(window._uiLockSafetyTimer);
         window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 2000);
-        document.getElementById('bid-modal').style.display = 'none';
+        const bidModal = document.getElementById('bid-modal');
+        if (bidModal) bidModal.style.display = 'none';
         if(gameMode === 'multi') sendNetMessage({type:'SUBMIT_BID', player: mySeat, val: val});
         else { this.engine.submitBid(mySeat, val); this.gameLoop(); }
     }
 
     showBidModal() {
         triggerHaptic('turn');
+        const bidModal = document.getElementById('bid-modal');
         if (this.engine.hasPassed && this.engine.hasPassed[mySeat]) {
-            document.getElementById('bid-modal').style.display = 'none';
+            if (bidModal) bidModal.style.display = 'none';
             return;
         }
         let hand = this.engine.players[mySeat] || [];
@@ -2935,13 +3123,18 @@ export class UIController {
         let t = I18N[currentLang] || I18N.en;
         let evalTemplate = (t && t.handPoints) ? t.handPoints : (currentLang === 'hi' ? 'आपके 4 पत्तों के अंक: {pts} अंक' : 'Your 4-Card Hand Points: {pts} pts');
         
-        if (document.getElementById('bid-modal-title')) document.getElementById('bid-modal-title').innerText = t.placeBid || 'Place Your Bid';
-        if (document.getElementById('bid-high-label')) document.getElementById('bid-high-label').innerText = t.currentHighBid || 'Current High Bid:';
-        if (hand.length === 4 && handPts === 0) {
-            let zeroNotice = currentLang === 'hi' ? ' (री-शफल उपलब्ध)' : ' (Reshuffle Available)';
-            document.getElementById('bid-hand-eval').innerHTML = `<span style="color:#fca5a5; font-weight:800;">⚠️ ${evalTemplate.replace('{pts}', 0)}${zeroNotice}</span>`;
-        } else {
-            document.getElementById('bid-hand-eval').innerText = evalTemplate.replace('{pts}', handPts);
+        const bidTitleEl = document.getElementById('bid-modal-title');
+        const bidHighLabelEl = document.getElementById('bid-high-label');
+        const bidHandEvalEl = document.getElementById('bid-hand-eval');
+        if (bidTitleEl) bidTitleEl.innerText = t.placeBid || 'Place Your Bid';
+        if (bidHighLabelEl) bidHighLabelEl.innerText = t.currentHighBid || 'Current High Bid:';
+        if (bidHandEvalEl) {
+            if (hand.length === 4 && handPts === 0) {
+                let zeroNotice = currentLang === 'hi' ? ' (री-शफल उपलब्ध)' : ' (Reshuffle Available)';
+                bidHandEvalEl.innerHTML = `<span style="color:#fca5a5; font-weight:800;">⚠️ ${evalTemplate.replace('{pts}', 0)}${zeroNotice}</span>`;
+            } else {
+                bidHandEvalEl.innerText = evalTemplate.replace('{pts}', handPts);
+            }
         }
 
         const modalReshuffleBtn = document.getElementById('modal-reshuffle-btn');
@@ -2949,8 +3142,10 @@ export class UIController {
             modalReshuffleBtn.innerText = t.reshuffleZeroPts || '🔄 Reshuffle Deck (0 Pts Hand)';
             modalReshuffleBtn.style.display = (hand.length === 4 && handPts === 0) ? 'block' : 'none';
         }
-        document.getElementById('current-high-bid').innerText = this.engine.currentBid === 15 ? t.noneMin16 : this.engine.currentBid;
-        if (document.getElementById('modal-pass-btn')) document.getElementById('modal-pass-btn').innerText = t.passTurn;
+        const curHighBidEl = document.getElementById('current-high-bid');
+        if (curHighBidEl) curHighBidEl.innerText = this.engine.currentBid === 15 ? t.noneMin16 : this.engine.currentBid;
+        const passBtnEl = document.getElementById('modal-pass-btn');
+        if (passBtnEl) passBtnEl.innerText = t.passTurn;
 
         // Partner bid indicator inside modal
         let partnerIndex = mySeat === 99 ? 2 : (mySeat + 2) % 4;
@@ -2997,13 +3192,16 @@ export class UIController {
             }
         }
 
-        const opts = document.getElementById('bid-options'); opts.innerHTML = '';
-        for(let b = this.engine.currentBid + 1; b <= Math.min(this.engine.currentBid + 8, 28); b++) {
-            const chip = document.createElement('div'); chip.className = 'bid-chip'; chip.innerText = b;
-            chip.onclick = () => this.onBidSubmit(b); opts.appendChild(chip);
+        const opts = document.getElementById('bid-options');
+        if (opts) {
+            opts.innerHTML = '';
+            for(let b = this.engine.currentBid + 1; b <= Math.min(this.engine.currentBid + 8, 28); b++) {
+                const chip = document.createElement('div'); chip.className = 'bid-chip'; chip.innerText = b;
+                chip.onclick = () => this.onBidSubmit(b); opts.appendChild(chip);
+            }
         }
         uiLocked = false;
-        document.getElementById('bid-modal').style.display = 'block';
+        if (bidModal) bidModal.style.display = 'block';
     }
 
     showBidWonModal(winnerIndex, bidValue) {
@@ -3022,36 +3220,39 @@ export class UIController {
         const descEl = document.getElementById('bid-won-desc');
 
         if (isSelf) {
-            iconEl.innerText = '👑';
-            titleEl.innerHTML = currentLang === 'hi' ? '👑 आपने बोली जीती!' : '👑 YOU WON THE BID!';
-            titleEl.style.color = 'var(--gold-bright)';
-            badgeEl.innerText = `🎯 ${currentLang === 'hi' ? 'लक्ष्य' : 'Contract'}: ${bidValue} ${currentLang === 'hi' ? 'अंक' : 'pts'}`;
-            descEl.innerHTML = currentLang === 'hi' ? 'अब इस राउंड के लिए अपना गुप्त हुकुम (Trump) चुनें।' : 'Now choose your Secret Trump suit for this round.';
+            if (iconEl) iconEl.innerText = '👑';
+            if (titleEl) { titleEl.innerHTML = currentLang === 'hi' ? '👑 आपने बोली जीती!' : '👑 YOU WON THE BID!'; titleEl.style.color = 'var(--gold-bright)'; }
+            if (badgeEl) badgeEl.innerText = `🎯 ${currentLang === 'hi' ? 'लक्ष्य' : 'Contract'}: ${bidValue} ${currentLang === 'hi' ? 'अंक' : 'pts'}`;
+            if (descEl) descEl.innerHTML = currentLang === 'hi' ? 'अब इस राउंड के लिए अपना गुप्त हुकुम (Trump) चुनें।' : 'Now choose your Secret Trump suit for this round.';
         } else if (isPartner) {
-            iconEl.innerText = '🤝';
-            titleEl.innerHTML = currentLang === 'hi' ? `🤝 आपके साथी (${pDirName}) ने बोली जीती!` : `🤝 PARTNER (${pDirName}) WON THE BID!`;
-            titleEl.style.color = '#38bdf8';
-            badgeEl.innerText = `🎯 ${currentLang === 'hi' ? 'लक्ष्य' : 'Contract'}: ${bidValue} ${currentLang === 'hi' ? 'अंक' : 'pts'}`;
-            descEl.innerHTML = currentLang === 'hi' ? 'आपका साथी गुप्त हुकुम चुन रहा है...' : 'Your partner is selecting Secret Trump...';
+            if (iconEl) iconEl.innerText = '🤝';
+            if (titleEl) { titleEl.innerHTML = currentLang === 'hi' ? `🤝 आपके साथी (${pDirName}) ने बोली जीती!` : `🤝 PARTNER (${pDirName}) WON THE BID!`; titleEl.style.color = '#38bdf8'; }
+            if (badgeEl) badgeEl.innerText = `🎯 ${currentLang === 'hi' ? 'लक्ष्य' : 'Contract'}: ${bidValue} ${currentLang === 'hi' ? 'अंक' : 'pts'}`;
+            if (descEl) descEl.innerHTML = currentLang === 'hi' ? 'आपका साथी गुप्त हुकुम चुन रहा है...' : 'Your partner is selecting Secret Trump...';
         } else {
-            iconEl.innerText = '⚔️';
-            titleEl.innerHTML = currentLang === 'hi' ? `⚔️ विरोधी (${pDirName}) ने बोली जीती!` : `⚔️ OPPONENT (${pDirName}) WON THE BID!`;
-            titleEl.style.color = '#f87171';
-            badgeEl.innerText = `🎯 ${currentLang === 'hi' ? 'लक्ष्य' : 'Contract'}: ${bidValue} ${currentLang === 'hi' ? 'अंक' : 'pts'}`;
-            descEl.innerHTML = currentLang === 'hi' ? 'विरोधी खिलाड़ी गुप्त हुकुम चुन रहा है...' : 'Opponent is selecting Secret Trump...';
+            if (iconEl) iconEl.innerText = '⚔️';
+            if (titleEl) { titleEl.innerHTML = currentLang === 'hi' ? `⚔️ विरोधी (${pDirName}) ने बोली जीती!` : `⚔️ OPPONENT (${pDirName}) WON THE BID!`; titleEl.style.color = '#f87171'; }
+            if (badgeEl) badgeEl.innerText = `🎯 ${currentLang === 'hi' ? 'लक्ष्य' : 'Contract'}: ${bidValue} ${currentLang === 'hi' ? 'अंक' : 'pts'}`;
+            if (descEl) descEl.innerHTML = currentLang === 'hi' ? 'विरोधी खिलाड़ी गुप्त हुकुम चुन रहा है...' : 'Opponent is selecting Secret Trump...';
         }
 
         modal.style.display = 'block';
         if (this.bidWonTimer) clearTimeout(this.bidWonTimer);
         this.bidWonTimer = setTimeout(() => {
+            this.bidWonTimer = null;
             this.dismissBidWonModal();
         }, 2500);
     }
 
     dismissBidWonModal() {
+        if (this.bidWonTimer) {
+            clearTimeout(this.bidWonTimer);
+            this.bidWonTimer = null;
+        }
         const modal = document.getElementById('bid-won-modal');
         if (modal) {
             if (window.gsap && modal.style.display !== 'none') {
+                gsap.killTweensOf(modal);
                 gsap.to(modal, {
                     scale: 0.88,
                     opacity: 0,
@@ -3076,46 +3277,51 @@ export class UIController {
 
     showTrumpModal() {
         triggerHaptic('turn');
-        const container = document.getElementById('trump-suit-options'); container.innerHTML = '';
-        let t = I18N[currentLang];
+        const container = document.getElementById('trump-suit-options');
+        const trumpModal = document.getElementById('trump-modal');
+        if (!container || !trumpModal) return;
+        container.innerHTML = '';
+        let t = I18N[currentLang] || I18N.en;
         if (document.getElementById('trump-modal-title')) document.getElementById('trump-modal-title').innerText = t.selectTrump;
         if (document.getElementById('trump-modal-sub')) document.getElementById('trump-modal-sub').innerText = t.selectTrumpSub;
         this.engine.getAvailableSuits(mySeat).forEach(suit => {
             let btn = document.createElement('button');
             btn.className = 'suit-picker-btn';
-            let suitName = t.suits[suit] || suit;
+            let suitName = (t.suits && t.suits[suit]) || suit;
             btn.innerHTML = `<span style="font-size:1.4rem;">${suit}</span><span style="font-size:0.75rem; margin-top:2px;">${suitName.replace(suit, '').trim()}</span>`;
             btn.style.color = (suit === '♥' || suit === '♦') ? '#dc2626' : '#0f172a';
             btn.onclick = () => { 
                 if (typeof mySeat !== 'undefined' && mySeat >= 0 && mySeat < 4) consecutiveTimeouts[mySeat] = 0;
                 if(uiLocked) return; uiLocked = true;
-                document.getElementById('trump-modal').style.display = 'none';
+                trumpModal.style.display = 'none';
                 if(gameMode === 'multi') sendNetMessage({type:'SET_TRUMP', suit: suit});
                 else { this.engine.setTrump(suit); this.gameLoop(); }
             }; container.appendChild(btn);
         });
         uiLocked = false;
-        document.getElementById('trump-modal').style.display = 'block';
+        trumpModal.style.display = 'block';
     }
 
     onAskRevealClick() {
-        clearTimeout(window._uiLockSafetyTimer);
-        window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 2000);
-        document.getElementById('reveal-btn').style.display = 'none';
+        if (mySeat === 99 || this.engine.phase !== 'PLAYING' || !this.engine.canRevealTrump(mySeat)) return;
+        const rBtn = document.getElementById('reveal-btn');
+        if (rBtn) rBtn.style.display = 'none';
         if(gameMode === 'multi') sendNetMessage({type:'REVEAL_TRUMP', player: mySeat});
         else { this.engine.revealTrump(mySeat); this.gameLoop(); }
     }
 
     onDeclarePairClick() {
+        if (uiLocked || mySeat === 99 || this.engine.phase !== 'PLAYING' || !this.engine.canDeclarePair(mySeat)) return;
         const pBtn = document.getElementById('pair-btn');
         if (pBtn) pBtn.style.display = 'none';
-        if (gameMode === 'multi') sendNetMessage({type:'DECLARE_PAIR', player: mySeat});
+        if (gameMode === 'multi') {
+            sendNetMessage({ type: 'DECLARE_PAIR', player: mySeat });
+            return;
+        }
+        const pairRoundId = this.engine.roundId || 1;
         this.playRoyalPairAnimation(mySeat, () => {
+            if ((this.engine.roundId || 1) !== pairRoundId || this.engine.phase !== 'PLAYING') return;
             this.engine.declarePair(mySeat);
-            if (gameMode === 'multi' && isHost) {
-                broadcastNetMessage({ type: 'UI_EVENT', pairEvent: { player: mySeat } });
-                this.broadcastGameState();
-            }
             this.syncTable();
             this.renderStaticBoard();
             this.gameLoop();
@@ -3123,19 +3329,35 @@ export class UIController {
     }
 
     startNewRound() {
-        if (this.trickTimer) { clearTimeout(this.trickTimer); this.trickTimer = null; }
+        this.clearActiveDealAnimation();
+        this.clearActiveTrickAnimation();
+        this.clearActiveRevealAnimation();
+        this.clearActivePairAnimation();
+        this.stopTurnTimer();
+        this.resetBotPrePlayTell();
         if (this.aiTimer) { clearTimeout(this.aiTimer); this.aiTimer = null; }
         if (this._aiWatchdogTimer) { clearTimeout(this._aiWatchdogTimer); this._aiWatchdogTimer = null; }
-        if (this._trickAnimationWatchdog) { clearTimeout(this._trickAnimationWatchdog); this._trickAnimationWatchdog = null; }
+        if (this._botTellTimer) { clearTimeout(this._botTellTimer); this._botTellTimer = null; }
+        if (this.humanBidTimeout) { clearTimeout(this.humanBidTimeout); this.humanBidTimeout = null; }
+        if (this.bidWonTimer) { clearTimeout(this.bidWonTimer); this.bidWonTimer = null; }
+        if (this.splashTimer) { clearTimeout(this.splashTimer); this.splashTimer = null; }
+        if (this._peekTimer) { clearTimeout(this._peekTimer); this._peekTimer = null; }
         this.isAIThinking = false;
         this.animatingTrick = false;
         this.animatingReveal = false;
+        this.isCardDragging = false;
+        this.lastAnimatedDealKey = null;
         this._lastEndedRoundId = null;
         uiLocked = false;
-        document.getElementById('end-modal').style.display = 'none';
-        document.getElementById('log-drawer').innerHTML = '';
+        if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner();
+        const table = document.getElementById('center-table'); if (table) table.innerHTML = '';
+        ['end-modal', 'bid-modal', 'trump-modal', 'bid-won-modal'].forEach(id => {
+            const m = document.getElementById(id);
+            if (m) m.style.display = 'none';
+        });
+        const logDrawer = document.getElementById('log-drawer'); if (logDrawer) logDrawer.innerHTML = '';
+        const dock = document.getElementById('recent-trick-dock'); if (dock) dock.style.display = 'none';
         this.uiTrumpRevealed = false;
-        this.animatingTrick = false;
         this.clearTrickWinnerHalo();
         const vault = document.getElementById('secret-trump-vault'); if (vault) vault.style.display = 'none';
         const watermark = document.getElementById('lead-suit-watermark'); if (watermark) { watermark.className = ''; watermark.innerHTML = ''; }
@@ -3157,8 +3379,10 @@ export class UIController {
         if (this._lastEndedRoundId === (this.engine.roundId || 1) && document.getElementById('end-modal')?.style.display === 'block') {
             return; // Already showed end modal for this round; prevent infinite animation loops
         }
+        const endModalEl = document.getElementById('end-modal');
+        if (!endModalEl) return;
         this._lastEndedRoundId = this.engine.roundId || 1;
-        document.getElementById('end-modal').style.display = 'block'; 
+        endModalEl.style.display = 'block'; 
         if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner(); 
         let bidTeam = (this.engine.highestBidder === 0 || this.engine.highestBidder === 2) ? 1 : 2;
         let pts = bidTeam === 1 ? this.engine.t1TrickPts : this.engine.t2TrickPts;
@@ -3167,9 +3391,9 @@ export class UIController {
         
         let winningTeamNum = this.engine.roundSuccess ? bidTeam : (bidTeam === 1 ? 2 : 1);
         let losingTeamNum = (winningTeamNum === 1) ? 2 : 1;
-        let winningTeamName = getTeamDisplayName(winningTeamNum);
-        let losingTeamName = getTeamDisplayName(losingTeamNum);
-        let biddingTeamName = getTeamDisplayName(bidTeam);
+        let winningTeamName = this._escapeHtml(getTeamDisplayName(winningTeamNum));
+        let losingTeamName = this._escapeHtml(getTeamDisplayName(losingTeamNum));
+        let biddingTeamName = this._escapeHtml(getTeamDisplayName(bidTeam));
 
         let userTeam = (typeof mySeat !== 'undefined' && (mySeat === 1 || mySeat === 3)) ? 2 : 1;
         let isSpectator = (typeof mySeat !== 'undefined' && mySeat === 99);
@@ -3181,16 +3405,13 @@ export class UIController {
 
         if (isUserWinner) {
             if (endIconEl) endIconEl.innerText = '🏆';
-            titleEl.innerText = t.yourTeamWon || (isHi ? '🎉 आपकी टीम जीत गई!' : '🎉 YOUR TEAM WON!');
-            titleEl.style.color = '#86efac';
+            if (titleEl) { titleEl.innerText = t.yourTeamWon || (isHi ? '🎉 आपकी टीम जीत गई!' : '🎉 YOUR TEAM WON!'); titleEl.style.color = '#86efac'; }
         } else if (isUserLoser) {
             if (endIconEl) endIconEl.innerText = '💀';
-            titleEl.innerText = t.yourTeamDefeated || (isHi ? '💀 आपकी टीम हार गई!' : '💀 YOUR TEAM WAS DEFEATED!');
-            titleEl.style.color = '#fca5a5';
+            if (titleEl) { titleEl.innerText = t.yourTeamDefeated || (isHi ? '💀 आपकी टीम हार गई!' : '💀 YOUR TEAM WAS DEFEATED!'); titleEl.style.color = '#fca5a5'; }
         } else {
             if (endIconEl) endIconEl.innerText = '🏆';
-            titleEl.innerText = `${winningTeamName.toUpperCase()} WON!`;
-            titleEl.style.color = 'var(--gold-bright)';
+            if (titleEl) { titleEl.innerText = `${winningTeamName.toUpperCase()} WON!`; titleEl.style.color = 'var(--gold-bright)'; }
         }
 
         let outcomeText = '';
@@ -3251,9 +3472,13 @@ export class UIController {
             playSound('lose');
         }
         
-        document.getElementById('end-text').innerHTML = msg;
-        document.getElementById('next-round-btn').innerText = t.dealNextRound;
-        document.getElementById('next-round-btn').style.display = isHost ? 'inline-flex' : 'none';
+        const endTextEl = document.getElementById('end-text');
+        if (endTextEl) endTextEl.innerHTML = msg;
+        const nextRoundBtn = document.getElementById('next-round-btn');
+        if (nextRoundBtn) {
+            nextRoundBtn.innerText = t.dealNextRound;
+            nextRoundBtn.style.display = isHost ? 'inline-flex' : 'none';
+        }
 
         // AI Tactical Card: Hidden by default, toggled via dedicated button!
         const coachBox = document.getElementById('end-coach-box');
@@ -3281,6 +3506,7 @@ export class UIController {
             console.warn('[showEndModal] renderTacticalReportCard error:', err);
         }
 
+        const recapRoundId = this.engine.roundId || 1;
         BackendAPI.getRecap(
             this.engine.highestBidder,
             this.engine.currentBid,
@@ -3296,7 +3522,7 @@ export class UIController {
             playerCustomNames || [],
             telemetry
         ).then(res => {
-            if (res) {
+            if (res && (this.engine.roundId || 1) === recapRoundId && this.engine.phase === 'ROUND_OVER') {
                 try {
                     this.renderTacticalReportCard(res, telemetry);
                 } catch (err) {
@@ -3309,172 +3535,11 @@ export class UIController {
     }
 
     toggleTacticalReportCard() {
-        const box = document.getElementById('end-coach-box');
-        const label = document.getElementById('trc-toggle-label');
-        const arrow = document.getElementById('trc-toggle-arrow');
-        if (!box) return;
-        const isHidden = (box.style.display === 'none' || !box.style.display);
-        const t = I18N[currentLang] || I18N.en;
-        const isHi = (currentLang === 'hi');
-
-        if (isHidden) {
-            box.style.display = 'block';
-            if (label) label.innerText = t.hideTacticalAnalysis || (isHi ? '🧠 AI सामरिक विश्लेषण छिपाएं' : '🧠 Hide AI Tactical Analysis');
-            if (arrow) arrow.innerText = '▴';
-            if (window.gsap) {
-                gsap.fromTo(box, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' });
-                gsap.fromTo('.trc-section', { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.25, stagger: 0.06, ease: 'power2.out' });
-            }
-            const modal = document.getElementById('end-modal');
-            if (modal) {
-                setTimeout(() => {
-                    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                }, 80);
-            }
-        } else {
-            box.style.display = 'none';
-            if (label) label.innerText = t.viewTacticalAnalysis || (isHi ? '🧠 AI सामरिक विश्लेषण देखें' : '🧠 View AI Tactical Analysis');
-            if (arrow) arrow.innerText = '▾';
-        }
+        return toggleTacticalReportCard(this.engine, currentLang, I18N);
     }
 
     renderTacticalReportCard(res, telemetry) {
-        const coachBox = document.getElementById('end-coach-box');
-        if (!coachBox) return;
-
-        let t = I18N[currentLang] || I18N.en;
-        let isHi = (currentLang === 'hi');
-        let titleEl = document.getElementById('end-coach-title');
-        if (titleEl) titleEl.innerText = isHi ? 'AI सामरिक रिपोर्ट कार्ड' : 'AI Tactical Report Card';
-
-        // Overall Grade Badge
-        let grade = (res && res.overallGrade) ? res.overallGrade : (telemetry && telemetry.overallGrade ? telemetry.overallGrade : (this.engine.roundSuccess ? 'A-' : 'C+'));
-        let gradeEl = document.getElementById('end-coach-grade-badge');
-        if (gradeEl) {
-            gradeEl.innerText = grade;
-            gradeEl.className = 'trc-grade-badge';
-            if (grade.startsWith('A')) gradeEl.classList.add('trc-grade-a');
-            else if (grade.startsWith('B')) gradeEl.classList.add('trc-grade-b');
-            else if (grade.startsWith('C')) gradeEl.classList.add('trc-grade-c');
-            else gradeEl.classList.add('trc-grade-d');
-        }
-
-        // 1. Phase 1 Bidding Section
-        let bData = (res && res.biddingVerdict && res.biddingVerdict.summary) 
-            ? res.biddingVerdict 
-            : (telemetry ? telemetry.bidding_audit : {});
-        let bRatingEl = document.getElementById('trc-bidding-pill');
-        let bRating = (bData && bData.rating) ? bData.rating : ((telemetry && telemetry.bidding_audit) ? telemetry.bidding_audit.rating : 'Optimal');
-        if (bRatingEl) {
-            bRatingEl.innerText = bRating;
-            bRatingEl.className = 'trc-pill ' + (bRating.includes('Optimal') || bRating.includes('उत्कृष्ट') ? 'pill-optimal' : ((bRating.includes('Overbid') || bRating.includes('जोखिम')) ? 'pill-drop' : 'pill-warn'));
-        }
-
-        let d1Cards = (telemetry && telemetry.event_log && telemetry.event_log.bidding && telemetry.event_log.bidding.humanDeal1 && telemetry.event_log.bidding.humanDeal1.length) 
-            ? telemetry.event_log.bidding.humanDeal1 
-            : ((telemetry && telemetry.bidding_audit && telemetry.bidding_audit.deal1_cards && telemetry.bidding_audit.deal1_cards.length) 
-                ? telemetry.bidding_audit.deal1_cards 
-                : []);
-
-        let bCardsEl = document.getElementById('trc-bidding-cards');
-        if (bCardsEl) {
-            bCardsEl.innerHTML = d1Cards.map(cStr => {
-                let rank = cStr.slice(0, -1);
-                let suit = cStr.slice(-1);
-                let isRed = (suit === '♥' || suit === '♦');
-                let cardPts = (rank === 'J' ? 3 : (rank === '9' ? 2 : ((rank === 'A' || rank === '10') ? 1 : 0)));
-                return `<div class="trc-mini-card ${isRed ? 'red' : 'black'}" title="${cardPts} pt${cardPts !== 1 ? 's' : ''}">${rank}${suit} <span style="font-size:0.55rem; color:#94a3b8; margin-left:2px;">(${cardPts})</span></div>`;
-            }).join('');
-        }
-
-        let bSumEl = document.getElementById('trc-bidding-summary');
-        let bSummary = (bData && bData.summary) ? bData.summary : ((telemetry && telemetry.bidding_audit) ? telemetry.bidding_audit.summary : '');
-        if (!bSummary || !bSummary.trim()) {
-            bSummary = isHi 
-                ? 'अनुशासित रक्षात्मक खेल: शुरुआती चालों में पत्तों को सुरक्षित रखकर टीम के लिए मजबूत आधार तैयार किया गया।'
-                : 'Disciplined play: South maintained solid position and saved key honors for defensive counters.';
-        }
-        if (bSumEl) bSumEl.innerText = bSummary;
-
-        // 2. Turning Point Section
-        let tpData = (res && res.turningPointTrick && res.turningPointTrick.trickNumber) 
-            ? res.turningPointTrick 
-            : (telemetry ? telemetry.turning_point : {});
-        let tpTrickNum = tpData.trickNumber || (telemetry && telemetry.turning_point ? telemetry.turning_point.trickNumber : 1);
-        let tpTitleEl = document.getElementById('trc-tp-title');
-        if (tpTitleEl) {
-            tpTitleEl.innerText = isHi ? `⚡ निर्णायक मोड़: ट्रिक ${tpTrickNum}` : `⚡ INFLECTION POINT: TRICK ${tpTrickNum}`;
-        }
-        let tpDropEl = document.getElementById('trc-tp-drop-badge');
-        if (tpDropEl) {
-            let dropText = tpData.winProbDrop ? `${tpData.winProbDrop} Pace` : '0% Pace';
-            tpDropEl.innerText = dropText;
-        }
-
-        let cardPlayedStr = tpData.cardPlayed || (telemetry && telemetry.turning_point ? telemetry.turning_point.cardPlayed : '') || '';
-        let optimalCardStr = tpData.optimalCard || (telemetry && telemetry.turning_point ? telemetry.turning_point.optimalCard : '') || cardPlayedStr;
-
-        let playedEl = document.getElementById('trc-played-card');
-        if (playedEl) {
-            if (cardPlayedStr) {
-                let rank = cardPlayedStr.slice(0, -1);
-                let suit = cardPlayedStr.slice(-1);
-                let isRed = (suit === '♥' || suit === '♦');
-                let pts = (rank === 'J' ? 3 : (rank === '9' ? 2 : ((rank === 'A' || rank === '10') ? 1 : 0)));
-                playedEl.className = `trc-mini-card ${isRed ? 'red' : 'black'}`;
-                playedEl.innerHTML = `${rank}${suit} <span style="font-size:0.55rem; color:#94a3b8; margin-left:2px;">(${pts}p)</span>`;
-                playedEl.style.display = 'inline-flex';
-            } else {
-                playedEl.style.display = 'none';
-            }
-        }
-
-        let optEl = document.getElementById('trc-optimal-card');
-        if (optEl) {
-            if (optimalCardStr) {
-                let rank = optimalCardStr.slice(0, -1);
-                let suit = optimalCardStr.slice(-1);
-                let isRed = (suit === '♥' || suit === '♦');
-                let pts = (rank === 'J' ? 3 : (rank === '9' ? 2 : ((rank === 'A' || rank === '10') ? 1 : 0)));
-                optEl.className = `trc-mini-card ${isRed ? 'red' : 'black'}`;
-                optEl.innerHTML = `${rank}${suit} <span style="font-size:0.55rem; color:#94a3b8; margin-left:2px;">(${pts}p)</span>`;
-                optEl.style.display = 'inline-flex';
-            } else {
-                optEl.style.display = 'none';
-            }
-        }
-
-        let tpExpEl = document.getElementById('trc-tp-explanation');
-        let tpExplanation = (tpData && tpData.explanation && tpData.explanation.trim()) 
-            ? tpData.explanation 
-            : ((telemetry && telemetry.turning_point && telemetry.turning_point.explanation) ? telemetry.turning_point.explanation : '');
-        if (!tpExplanation || !tpExplanation.trim()) {
-            tpExplanation = isHi
-                ? `ट्रिक ${tpTrickNum} इस राउंड की निर्णायक चाल रही जहाँ अंक और चाल का नियंत्रण तय हुआ।`
-                : `Trick ${tpTrickNum} was the pivotal inflection trick of the round, deciding crucial trick points.`;
-        }
-        if (tpExpEl) tpExpEl.innerText = tpExplanation;
-
-        // 3. Partner Synergy
-        let synData = (res && res.partnerSynergy && res.partnerSynergy.note) 
-            ? res.partnerSynergy 
-            : (telemetry ? telemetry.partner_synergy : {});
-        let synScoreEl = document.getElementById('trc-synergy-score');
-        let synBarEl = document.getElementById('trc-synergy-bar');
-        let synNoteEl = document.getElementById('trc-synergy-note');
-        let score = (synData && synData.score !== undefined) ? synData.score : ((telemetry && telemetry.partner_synergy) ? telemetry.partner_synergy.score : 70);
-        
-        let synPill = score >= 80 ? (isHi ? '🌟 उत्कृष्ट तालमेल' : '🌟 High Synergy') : (score >= 60 ? (isHi ? '🤝 मजबूत साझेदारी' : '🤝 Solid Teamwork') : (isHi ? '⚠️ तालमेल की कमी' : '⚠️ Coordination Gap'));
-        if (synScoreEl) synScoreEl.innerHTML = `${score}% <span style="font-size:0.58rem; color:#94a3b8; font-weight:600; margin-left:4px;">(${synPill})</span>`;
-        if (synBarEl) synBarEl.style.width = `${score}%`;
-        
-        let synNote = (synData && synData.note) ? synData.note : ((telemetry && telemetry.partner_synergy) ? telemetry.partner_synergy.note : '');
-        if (!synNote || !synNote.trim()) {
-            synNote = isHi
-                ? 'विंगमैन (नॉर्थ) के साथ तालमेल संतुलित रहा; अहम मौकों पर बड़े पत्तों का संरक्षण हुआ।'
-                : 'Wingman maintained discipline in defense, backing your leads on critical tricks.';
-        }
-        if (synNoteEl) synNoteEl.innerText = synNote;
+        return renderTacticalReportCard(this.engine, currentLang, I18N, res, telemetry);
     }
 }
 
@@ -3497,11 +3562,15 @@ function showYourTurnBanner(msg, autoHideMs) {
         }
     }
     const endModal = document.getElementById('end-modal');
+    const revealOverlay = document.getElementById('dramatic-reveal');
+    const pairOverlay = document.getElementById('royal-pair-splash');
     const isModalOpen = (
         (document.getElementById('bid-won-modal')?.style.display === 'block') ||
         (document.getElementById('trump-modal')?.style.display === 'block') ||
         (document.getElementById('bid-modal')?.style.display === 'block') ||
-        (endModal && endModal.style.display !== 'none' && endModal.style.display !== '')
+        (endModal && endModal.style.display !== 'none' && endModal.style.display !== '') ||
+        (revealOverlay && revealOverlay.style.display === 'flex') ||
+        (pairOverlay && pairOverlay.style.display === 'flex')
     );
     if (isModalOpen) {
         hideYourTurnBanner();
@@ -3510,7 +3579,8 @@ function showYourTurnBanner(msg, autoHideMs) {
 
     var banner = document.getElementById('your-turn-banner');
     if (!banner) return;
-    banner.querySelector('span').textContent = msg || '✨ YOUR TURN — Play a Card';
+    var bannerSpan = banner.querySelector('span');
+    if (bannerSpan) bannerSpan.textContent = msg || '✨ YOUR TURN — Play a Card';
     if (!_yourTurnBannerVisible) {
         banner.classList.add('visible');
         _yourTurnBannerVisible = true;
@@ -3553,7 +3623,8 @@ function showKbdHintBar() {
 // --- Keyboard Shortcuts ---
 if (typeof document !== 'undefined') {
     document.addEventListener('keydown', function(e) {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable)) return;
     var key = e.key;
 
     // 1-8: Play card at that playable index (1-based)
@@ -3601,8 +3672,12 @@ if (typeof document !== 'undefined') {
             }
         }
         var logModal = document.getElementById('log-modal');
-        if (logModal && (logModal.style.display === 'flex' || logModal.style.display === 'block') && typeof toggleLogModal === 'function') {
-            toggleLogModal();
+        if (logModal && (logModal.style.display === 'flex' || logModal.style.display === 'block')) {
+            if (typeof window !== 'undefined' && typeof window.toggleLogModal === 'function') {
+                window.toggleLogModal();
+            } else {
+                logModal.style.display = 'none';
+            }
             return;
         }
         var logDrawer = document.getElementById('log-drawer');
@@ -3650,7 +3725,7 @@ if (typeof document !== 'undefined') {
         if (typeof ui !== 'undefined' && ui && ui.dealingAnimationActive) {
             console.log("[visibilitychange] Tab hidden during deal animation: fast-forwarding dealing");
             ui.clearActiveDealAnimation();
-            document.querySelectorAll('[data-seat]').forEach(c => {
+            document.querySelectorAll('.hand [data-seat]').forEach(c => {
                 c.style.visibility = 'visible';
                 c.style.opacity = '1';
             });
@@ -3669,7 +3744,11 @@ if (typeof document !== 'undefined') {
             }
             ui.renderStaticBoard();
         }
-        // Tab hidden / window minimized: cleanly finish running trick animations so GSAP ticker pause does not desync timers
+        // Tab hidden / window minimized: cleanly finish running trick & reveal animations so GSAP ticker pause does not desync timers
+        if (typeof ui !== 'undefined' && ui && ui.animatingReveal) {
+            ui.clearActiveRevealAnimation();
+            ui.applyPendingMasterState();
+        }
         if (typeof ui !== 'undefined' && ui && ui.animatingTrick) {
             console.log("[visibilitychange] Tab hidden during trick animation: fast-resolving active trick");
             ui.clearActiveTrickAnimation();
@@ -3678,10 +3757,12 @@ if (typeof document !== 'undefined') {
             ui.clearTrickWinnerHalo();
             if (ui.engine && ui.engine.trickCards && ui.engine.trickCards.length === 4) {
                 ui.engine.resolveTrick();
+                ui.updateRecentTrickDock();
                 if (typeof flashTrickHUD === 'function') flashTrickHUD();
             }
             ui.animatingTrick = false;
             if (typeof isHost !== 'undefined' && isHost) ui.broadcastGameState();
+            else ui.applyPendingMasterState();
         }
     } else {
         // Tab returned to visible: wake GSAP ticker and sync UI board and hand

@@ -14,24 +14,34 @@ const COMPASS_FULL = ['South', 'East', 'North', 'West'];
 
 export class TwentyEightEngine {
     getOpponentProfile() {
+        const defaults = { thetaBluff: 0.20, thetaBait: 0.20, thetaTrumpHoard: 0.20, roundsCount: 0 };
         try {
             let p = localStorage.getItem('28_opponent_profile');
-            return p ? JSON.parse(p) : { thetaBluff: 0.20, thetaBait: 0.20, thetaTrumpHoard: 0.20, roundsCount: 0 };
+            if (!p) return defaults;
+            let parsed = JSON.parse(p);
+            if (!parsed || typeof parsed !== 'object') return defaults;
+            return {
+                thetaBluff: Number.isFinite(parsed.thetaBluff) ? parsed.thetaBluff : 0.20,
+                thetaBait: Number.isFinite(parsed.thetaBait) ? parsed.thetaBait : 0.20,
+                thetaTrumpHoard: Number.isFinite(parsed.thetaTrumpHoard) ? parsed.thetaTrumpHoard : 0.20,
+                roundsCount: Number.isFinite(parsed.roundsCount) ? parsed.roundsCount : 0
+            };
         } catch(e) {
-            return { thetaBluff: 0.20, thetaBait: 0.20, thetaTrumpHoard: 0.20, roundsCount: 0 };
+            return defaults;
         }
     }
 
     updateOpponentProfile(observed) {
+        if (!observed || typeof observed !== 'object') return this.getOpponentProfile();
         let p = this.getOpponentProfile();
         const alpha = 0.25;
-        if (typeof observed.bluffObserved === 'number') {
+        if (typeof observed.bluffObserved === 'number' && Number.isFinite(observed.bluffObserved)) {
             p.thetaBluff = Math.round((alpha * observed.bluffObserved + (1 - alpha) * p.thetaBluff) * 1000) / 1000;
         }
-        if (typeof observed.baitObserved === 'number') {
+        if (typeof observed.baitObserved === 'number' && Number.isFinite(observed.baitObserved)) {
             p.thetaBait = Math.round((alpha * observed.baitObserved + (1 - alpha) * p.thetaBait) * 1000) / 1000;
         }
-        if (typeof observed.trumpHoardObserved === 'number') {
+        if (typeof observed.trumpHoardObserved === 'number' && Number.isFinite(observed.trumpHoardObserved)) {
             p.thetaTrumpHoard = Math.round((alpha * observed.trumpHoardObserved + (1 - alpha) * p.thetaTrumpHoard) * 1000) / 1000;
         }
         p.roundsCount = (p.roundsCount || 0) + 1;
@@ -42,11 +52,14 @@ export class TwentyEightEngine {
     }
 
     getSessionMemory() {
+        const defaults = { humanOverbids: 0, humanBaitsJacks: 0, roundsPlayed: 0 };
         try {
             let data = localStorage.getItem('28_session_memory');
-            return data ? JSON.parse(data) : { humanOverbids: 0, humanBaitsJacks: 0, roundsPlayed: 0 };
+            if (!data) return defaults;
+            let parsed = JSON.parse(data);
+            return (parsed && typeof parsed === 'object') ? parsed : defaults;
         } catch (e) {
-            return { humanOverbids: 0, humanBaitsJacks: 0, roundsPlayed: 0 };
+            return defaults;
         }
     }
 
@@ -96,8 +109,12 @@ export class TwentyEightEngine {
         this.hasPassed = [false, false, false, false];
         this.playerBids = [null, null, null, null];
         this.hiddenTrumpCard = null; this.hasHiddenTrump = false;
+        this.trumpSet = false;
         this.justRevealedBy = -1;
         this.pairDeclared = false; this.pairDeclaringTeam = -1;
+        this.lastPairDeclaration = null;
+        this.roundSuccess = false; this.gamePointsWon = 0;
+        this.lastBotBehavior = null;
         this.tricksWonByTeam = [0, 0];
         this.trickCards = []; this.leadSuit = null;
         this.t1TrickPts = 0; this.t2TrickPts = 0;
@@ -133,7 +150,7 @@ export class TwentyEightEngine {
 
     log(msg) {
         this.callbacks.onLog(msg);
-        if (gameMode === 'multi' && isHost) {
+        if (typeof gameMode !== 'undefined' && gameMode === 'multi' && typeof isHost !== 'undefined' && isHost) {
             broadcastNetMessage({type: 'UI_EVENT', log: msg});
         }
     }
@@ -223,10 +240,21 @@ export class TwentyEightEngine {
     }
 
     finishDealAnimation() {
-        for(let p of this.players) for(let c of p) c.isNew = false;
-        for(let i=0; i<4; i++) this.sortHand(i);
-        if(this.phase === 'DEALING_1') this.phase = 'BIDDING';
-        if(this.phase === 'DEALING_2') this.phase = 'PLAYING';
+        for (let p of this.players) {
+            if (!p) continue;
+            for (let c of p) {
+                if (c) c.isNew = false;
+            }
+        }
+        for (let i = 0; i < 4; i++) this.sortHand(i);
+        if (this.phase === 'DEALING_1') {
+            this.phase = 'BIDDING';
+            this.stateSeq = (this.stateSeq || 0) + 1;
+        }
+        if (this.phase === 'DEALING_2') {
+            this.phase = 'PLAYING';
+            this.stateSeq = (this.stateSeq || 0) + 1;
+        }
     }
 
     sortHand(pIndex) {
@@ -234,27 +262,41 @@ export class TwentyEightEngine {
     }
 
     submitBid(pIndex, val) {
-        if (this.currentTurn !== pIndex || this.phase !== 'BIDDING') return; 
-        this.playerBids[pIndex] = val;
-        this.biddingHistory.push({ player: pIndex, bid: val });
-        if (this.roundEventLog && this.roundEventLog.bidding) {
-            this.roundEventLog.bidding.sequence.push({ player: pIndex, bid: val });
+        if (this.currentTurn !== pIndex || this.phase !== 'BIDDING') return;
+        if (this.hasPassed[pIndex]) return;
+
+        const isMultiHost = (typeof gameMode !== 'undefined' && gameMode === 'multi' && typeof isHost !== 'undefined' && isHost);
+        const isPass = (val === 'Pass');
+        let numericBid = null;
+        if (!isPass) {
+            numericBid = parseInt(val, 10);
+            if (!Number.isInteger(numericBid) || numericBid < 16 || numericBid > 28 || numericBid <= this.currentBid) {
+                console.warn(`[submitBid] Rejected invalid bid ${val} from player ${pIndex} (currentBid=${this.currentBid})`);
+                return;
+            }
         }
 
-        if (val === 'Pass') { 
+        this.stateSeq = (this.stateSeq || 0) + 1;
+        this.playerBids[pIndex] = isPass ? 'Pass' : numericBid;
+        this.biddingHistory.push({ player: pIndex, bid: isPass ? 'Pass' : numericBid });
+        if (this.roundEventLog && this.roundEventLog.bidding) {
+            this.roundEventLog.bidding.sequence.push({ player: pIndex, bid: isPass ? 'Pass' : numericBid });
+        }
+
+        if (isPass) { 
             this.hasPassed[pIndex] = true;
             this.passCount++;
             this.log(`Player ${pIndex} passed.`);
             playSound('pass');
             if(this.callbacks.onBid) this.callbacks.onBid(pIndex, 'Pass');
-            if(gameMode === 'multi' && isHost) broadcastNetMessage({type:'UI_EVENT', bidEvent:{pIndex, val:'Pass', won:false}});
+            if(isMultiHost) broadcastNetMessage({type:'UI_EVENT', bidEvent:{pIndex, val:'Pass', won:false}});
         } else { 
-            this.currentBid = parseInt(val);
+            this.currentBid = numericBid;
             this.highestBidder = pIndex;
             this.log(`Player ${pIndex} bids ${this.currentBid}`);
             playSound('bid');
             if(this.callbacks.onBid) this.callbacks.onBid(pIndex, this.currentBid);
-            if(gameMode === 'multi' && isHost) broadcastNetMessage({type:'UI_EVENT', bidEvent:{pIndex, val:this.currentBid, won:false}});
+            if(isMultiHost) broadcastNetMessage({type:'UI_EVENT', bidEvent:{pIndex, val:this.currentBid, won:false}});
         }
 
         let passedCount = this.hasPassed.filter(p => p).length;
@@ -264,6 +306,7 @@ export class TwentyEightEngine {
             this.log("🔄 All passed — Dealer forced to 16.");
             this.currentBid = 16;
             this.highestBidder = pIndex;
+            this.playerBids[pIndex] = 16;
             if (this.roundEventLog && this.roundEventLog.bidding) {
                 this.roundEventLog.bidding.winner = this.highestBidder;
                 this.roundEventLog.bidding.contract = 16;
@@ -271,7 +314,7 @@ export class TwentyEightEngine {
             this.phase = 'SET_TRUMP';
             this.currentTurn = this.highestBidder;
             if(this.callbacks.onBidWon) this.callbacks.onBidWon(this.highestBidder, 16);
-            if(gameMode === 'multi' && isHost) {
+            if(isMultiHost) {
                 broadcastNetMessage({type:'UI_EVENT', bidEvent:{pIndex:this.highestBidder, val:16, won:true}});
                 if (typeof ui !== 'undefined' && ui) ui.broadcastGameState();
             }
@@ -288,7 +331,7 @@ export class TwentyEightEngine {
             }
             this.log(`🎯 Player ${this.highestBidder} wins contract at ${this.currentBid}`); 
             if(this.callbacks.onBidWon) this.callbacks.onBidWon(this.highestBidder, this.currentBid);
-            if(gameMode === 'multi' && isHost) {
+            if(isMultiHost) {
                 broadcastNetMessage({type:'UI_EVENT', bidEvent:{pIndex:this.highestBidder, val:this.currentBid, won:true}});
                 if (typeof ui !== 'undefined' && ui) ui.broadcastGameState();
             }
@@ -304,7 +347,7 @@ export class TwentyEightEngine {
         }
         this.currentTurn = nextTurn;
 
-        if(gameMode === 'multi' && isHost) {
+        if(isMultiHost) {
             if (typeof ui !== 'undefined' && ui) ui.broadcastGameState();
         }
     }
@@ -328,8 +371,16 @@ export class TwentyEightEngine {
                 };
                 let brainRes = await BackendAPI.getBotBrain(payload);
                 if (brainRes && brainRes.chosenAction && brainRes.chosenAction.bid !== undefined) {
-                    this.lastBotBehavior = brainRes.humanBehavior;
-                    return brainRes.chosenAction.bid;
+                    const rawBid = brainRes.chosenAction.bid;
+                    if (typeof rawBid === 'string' && rawBid.toLowerCase() === 'pass') {
+                        this.lastBotBehavior = brainRes.humanBehavior;
+                        return 'Pass';
+                    }
+                    const parsedBid = parseInt(rawBid, 10);
+                    if (Number.isInteger(parsedBid) && parsedBid >= 16 && parsedBid <= 28 && parsedBid > this.currentBid) {
+                        this.lastBotBehavior = brainRes.humanBehavior;
+                        return parsedBid;
+                    }
                 }
             }
         } catch (e) {
@@ -354,8 +405,11 @@ export class TwentyEightEngine {
                 };
                 let brainRes = await BackendAPI.getBotBrain(payload);
                 if (brainRes && brainRes.chosenAction && brainRes.chosenAction.suit) {
-                    this.lastBotBehavior = brainRes.humanBehavior;
-                    return brainRes.chosenAction.suit;
+                    const avail = this.getAvailableSuits(pIndex);
+                    if (avail.includes(brainRes.chosenAction.suit)) {
+                        this.lastBotBehavior = brainRes.humanBehavior;
+                        return brainRes.chosenAction.suit;
+                    }
                 }
             }
         } catch (e) {
@@ -398,7 +452,7 @@ export class TwentyEightEngine {
                     if (valids.includes(brainRes.chosenAction.cardIndex)) {
                         this.lastBotBehavior = brainRes.humanBehavior;
                         return {
-                            reveal: !!brainRes.chosenAction.revealTrump,
+                            reveal: Boolean(brainRes.chosenAction.revealTrump && this.canRevealTrump(pIndex)),
                             index: brainRes.chosenAction.cardIndex,
                             behavior: brainRes.humanBehavior
                         };
@@ -415,6 +469,8 @@ export class TwentyEightEngine {
         let pIndex = this.currentTurn;
         let partnerIndex = (pIndex + 2) % 4;
         let hand = this.players[pIndex];
+        if (!hand || hand.length === 0) return 'Pass';
+        const diff = (typeof currentDifficulty !== 'undefined' && currentDifficulty) ? currentDifficulty : 'medium';
 
         let suitCounts = {'♥':0, '♦':0, '♣':0, '♠':0};
         let suitJacks = {'♥':0, '♦':0, '♣':0, '♠':0};
@@ -458,13 +514,13 @@ export class TwentyEightEngine {
         }
 
         let isEnemy = (pIndex === 1 || pIndex === 3);
-        if (currentDifficulty === 'easy' && isEnemy) {
+        if (diff === 'easy' && isEnemy) {
             if (this.highestBidder === -1 && this.passCount === 3) return 16;
             return 'Pass';
         }
 
         let maxWilling = Math.round(bestEV);
-        if (currentDifficulty === 'medium') {
+        if (diff === 'medium') {
             maxWilling = Math.min(19, maxWilling - 1);
         }
 
@@ -495,8 +551,14 @@ export class TwentyEightEngine {
     getAvailableSuits(pIndex) { return [...new Set(this.players[pIndex].map(c => c.suit))]; }
 
     setTrump(suit) {
-        if (this.phase !== 'SET_TRUMP') return; 
+        if (this.phase !== 'SET_TRUMP') return;
+        if (!this.suits.includes(suit)) {
+            const avail = this.getAvailableSuits(this.highestBidder);
+            suit = (avail && avail.length > 0) ? avail[0] : this.suits[0];
+        }
+        this.stateSeq = (this.stateSeq || 0) + 1;
         this.trumpSuit = suit;
+        this.trumpSet = true;
         this.hiddenTrumpCard = null;
         this.hasHiddenTrump = false;
         if (this.roundEventLog && this.roundEventLog.bidding) {
@@ -539,7 +601,8 @@ export class TwentyEightEngine {
 
     getAITrump() {
         let pIndex = this.highestBidder;
-        let hand = this.players[pIndex];
+        let hand = (pIndex >= 0 && pIndex < 4) ? this.players[pIndex] : null;
+        if (!hand || hand.length === 0) return this.suits[0];
         let suitScores = {'♥':0, '♦':0, '♣':0, '♠':0};
         let suitLengths = {'♥':0, '♦':0, '♣':0, '♠':0};
         hand.forEach(c => {
@@ -547,6 +610,7 @@ export class TwentyEightEngine {
             suitLengths[c.suit]++;
         });
         let avail = this.getAvailableSuits(pIndex);
+        if (!avail || avail.length === 0) return this.suits[0];
 
         // Rule 3 (Single-Trump Trap Avoidance): Avoid picking a 1-card suit if multi-card suit exists
         let multiCardSuits = avail.filter(s => suitLengths[s] >= 2);
@@ -563,24 +627,26 @@ export class TwentyEightEngine {
 
     hasPair(pIndex) {
         if (!this.trumpRevealed || !this.trumpSuit) return false;
-        let hand = this.players[pIndex];
-        let hasKing = hand.some(c => c.suit === this.trumpSuit && c.rank === 'K');
-        let hasQueen = hand.some(c => c.suit === this.trumpSuit && c.rank === 'Q');
+        let hand = this.players[pIndex] || [];
+        let hasKing = hand.some(c => c && c.suit === this.trumpSuit && c.rank === 'K');
+        let hasQueen = hand.some(c => c && c.suit === this.trumpSuit && c.rank === 'Q');
         return hasKing && hasQueen;
     }
 
     canDeclarePair(pIndex) {
-        if (this.pairDeclared || !this.hasPair(pIndex)) return false;
+        if (this.phase !== 'PLAYING' || this.pairDeclared || !this.hasPair(pIndex)) return false;
         let teamIdx = (pIndex === 0 || pIndex === 2) ? 0 : 1;
         let roundTricksWon = (this.roundTricks || []).filter(t => {
             let winP = (t.winner !== undefined) ? t.winner : (t.winningPlayer !== undefined ? t.winningPlayer : -1);
+            if (winP < 0 || winP > 3) return false;
             return ((winP === 0 || winP === 2) ? 0 : 1) === teamIdx;
         }).length;
         return (this.tricksWonByTeam[teamIdx] > 0 || roundTricksWon > 0);
     }
 
     declarePair(pIndex) {
-        if (this.pairDeclared || !this.hasPair(pIndex)) return;
+        if (!this.canDeclarePair(pIndex)) return;
+        this.stateSeq = (this.stateSeq || 0) + 1;
         let team = (pIndex === 0 || pIndex === 2) ? 1 : 2;
         let biddingTeam = (this.highestBidder === 0 || this.highestBidder === 2) ? 1 : 2;
         this.pairDeclared = true;
@@ -615,7 +681,7 @@ export class TwentyEightEngine {
         if (this.phase !== 'PLAYING') return false;
         if (this.currentTurn !== pIndex) return false;
         // The player starting the hand can NEVER open the trump:
-        if (this.trickCards.length === 0) return false;
+        if (this.trickCards.length === 0 || !this.leadSuit) return false;
         // Allowed in ANY hand (first, second, or later) if the player does NOT have the suit of the card being played:
         let hand = this.players[pIndex] || [];
         let hasLeadSuit = hand.some(c => c.suit === this.leadSuit);
@@ -696,6 +762,7 @@ export class TwentyEightEngine {
             if (rIdx !== -1) this.remainingBySuit[card.suit].splice(rIdx, 1);
         }
 
+        this.stateSeq = (this.stateSeq || 0) + 1;
         this.justRevealedBy = -1;
         this.trickCards.push({ card, player: pIndex });
         this.playedCardsHistory.push(card);
@@ -748,13 +815,15 @@ export class TwentyEightEngine {
     getAIPlay() {
         let pIndex = this.currentTurn;
         let hand = this.players[pIndex];
+        if (!hand || hand.length === 0) return { reveal: false, index: 0 };
         let partnerIndex = (pIndex + 2) % 4;
         let opp1 = (pIndex + 1) % 4;
         let opp2 = (pIndex + 3) % 4;
 
         // Difficulty adjustment for offline/local AI fallback
+        const diff = (typeof currentDifficulty !== 'undefined' && currentDifficulty) ? currentDifficulty : 'medium';
         let isEnemy = (pIndex === 1 || pIndex === 3);
-        if (currentDifficulty === 'easy' && isEnemy) {
+        if (diff === 'easy' && isEnemy) {
             let validIndices = this.getValidPlayIndices(pIndex);
             if (validIndices.length === 0) validIndices = hand.map((_, i) => i);
             if (this.trickCards.length > 0 && !validIndices.some(i => hand[i].suit === this.leadSuit)) {
@@ -783,7 +852,22 @@ export class TwentyEightEngine {
             let isPartnerBoss = currentWinner && currentWinner.card && this._isCardHighestRemaining(currentWinner.card);
             let isPartnerHighHonor = currentWinner && currentWinner.card && (currentWinner.card.rank === 'J' || currentWinner.card.rank === '9');
 
-            let defendingNeeded = (29 - this.currentBid) - this.t2TrickPts;
+            let bidTeam = (this.highestBidder === 0 || this.highestBidder === 2) ? 1 : 2;
+            let defPts = (bidTeam === 1) ? this.t2TrickPts : this.t1TrickPts;
+            let defendingNeeded = (29 - this.currentBid) - defPts;
+
+            const chooseBestRevealPlay = () => {
+                let trumps = hand.map((c, i) => c.suit === this.trumpSuit ? i : -1).filter(i => i !== -1);
+                if (trumps.length > 0) {
+                    trumps.sort((a, b) => hand[a].power - hand[b].power);
+                    let winNow = this._getCurrentTrickWinner();
+                    let winningTrump = trumps.find(i => !winNow || !winNow.card || winNow.card.suit !== this.trumpSuit || hand[i].power > winNow.card.power);
+                    return winningTrump !== undefined ? winningTrump : trumps[0];
+                }
+                let nonTrumps = hand.map((c, i) => i);
+                nonTrumps.sort((a, b) => (hand[a].value * 10 + hand[a].power) - (hand[b].value * 10 + hand[b].power));
+                return nonTrumps[0] !== undefined ? nonTrumps[0] : 0;
+            };
 
             // Check Anti-Reveal conditions:
             // 1. Partner is already winning (especially with Jack/9 or Boss card): NEVER reveal!
@@ -794,28 +878,15 @@ export class TwentyEightEngine {
             else if (trickPts === 0 && this.roundTricks.length <= 2) {
                 // Do NOT reveal trump: discard low trash (7 or 8) to create secondary void!
             }
-            const chooseBestRevealPlay = () => {
-                let trumps = hand.map((c, i) => c.suit === this.trumpSuit ? i : -1).filter(i => i !== -1);
-                if (trumps.length > 0) {
-                    trumps.sort((a, b) => hand[a].power - hand[b].power);
-                    let currentWinner = this._getCurrentTrickWinner();
-                    let winningTrump = trumps.find(i => !currentWinner || !currentWinner.card || currentWinner.card.suit !== this.trumpSuit || hand[i].power > currentWinner.card.power);
-                    return winningTrump !== undefined ? winningTrump : trumps[0];
-                }
-                let nonTrumps = hand.map((c, i) => i);
-                nonTrumps.sort((a, b) => (hand[a].value * 10 + hand[a].power) - (hand[b].value * 10 + hand[b].power));
-                return nonTrumps[0] || 0;
-            };
-
             // 3. Saboteur Contract-Breaker Check: If defending team needs <= 3 pts, reveal and cut trick >= 2 pts!
-            if (pIndex === 3 && defendingNeeded <= 3 && trickPts >= 2) {
+            else if (pIndex === 3 && bidTeam === 1 && defendingNeeded <= 3 && trickPts >= 2) {
                 return { reveal: true, index: chooseBestRevealPlay() };
             }
             // 4. Reveal Criteria: Only reveal if trick has >= 2 points at stake, or opponent played high honor,
             // or bot holds strong trumps to seize control of the board.
             else {
                 let hasStrongTrumps = hand.some(c => c.suit === this.trumpSuit && (c.rank === 'J' || c.rank === '9'));
-                let highOpponentCard = currentWinner && currentWinner.card && ['J', '9', 'A', '10'].includes(currentWinner.card.rank);
+                let highOpponentCard = !partnerWinning && currentWinner && currentWinner.card && ['J', '9', 'A', '10'].includes(currentWinner.card.rank);
                 if (trickPts >= 2 || highOpponentCard || hasStrongTrumps) {
                     return { reveal: true, index: chooseBestRevealPlay() };
                 }
@@ -828,7 +899,7 @@ export class TwentyEightEngine {
 
         // Information Set Monte Carlo Tree Search (ISMCTS) with AlphaZero PUCT & Dynamic Utilities
         let botRole = pIndex === 2 ? 'wingman' : (pIndex === 1 ? 'striker' : 'saboteur');
-        let rollouts = currentDifficulty === 'hard' ? 70 : (currentDifficulty === 'medium' ? 40 : 20);
+        let rollouts = diff === 'hard' ? 70 : (diff === 'medium' ? 40 : 20);
         let mathPriors = (typeof ui !== 'undefined' && ui && ui.cachedMathPriors) ? ui.cachedMathPriors : null;
         let oppProfile = this.getOpponentProfile();
 
@@ -921,8 +992,9 @@ export class TwentyEightEngine {
             return;
         }
         let winningPlay = this._getCurrentTrickWinner();
-        if (!winningPlay) winningPlay = { player: 0, card: null };
+        if (!winningPlay) winningPlay = { player: (this.trickCards[0] ? this.trickCards[0].player : 0), card: (this.trickCards[0] ? this.trickCards[0].card : null) };
         let trickPoints = Number(this._countPointsInTrick()) || 0;
+        this.stateSeq = (this.stateSeq || 0) + 1;
         
         let winTeam = (winningPlay.player === 0 || winningPlay.player === 2) ? 0 : 1;
         if (this.trumpRevealed) this.tricksWonByTeam[winTeam]++;
@@ -1026,7 +1098,7 @@ export class TwentyEightEngine {
 
     detectHumanBlunder(trickNum, card, handBeforePlay, trickCardsSoFar) {
         if (!card) return;
-        let leadSuit = (trickCardsSoFar.length > 0) ? trickCardsSoFar[0].card.suit : card.suit;
+        let leadSuit = (trickCardsSoFar.length > 0 && trickCardsSoFar[0] && trickCardsSoFar[0].card) ? trickCardsSoFar[0].card.suit : card.suit;
         let seatInTrick = trickCardsSoFar.length; // 0=lead, 1=second, 2=third, 3=fourth
 
         // 1. DRY_9_AMBUSH: Human leads or plays a 9 (2 pts) when Jack of that suit is still unplayed and held by opponent
@@ -1090,7 +1162,7 @@ export class TwentyEightEngine {
                 if (c.suit !== this.trumpSuit || c.rank === 'J') return false;
                 if (!currentWinner) return true;
                 let winCard = currentWinner.card;
-                if (winCard.suit !== this.trumpSuit) return true;
+                if (!winCard || winCard.suit !== this.trumpSuit) return true;
                 return c.power > winCard.power;
             });
             if (lowerWinningTrump) {
@@ -1129,9 +1201,10 @@ export class TwentyEightEngine {
         let isDeclarer = (this.highestBidder === 0);
         let team1Target = (bidTeam === 1) ? this.currentBid : (29 - this.currentBid);
         let humanSeat = (typeof mySeat !== 'undefined' && mySeat !== 99 && mySeat >= 0 && mySeat < 4) ? mySeat : 0;
+        let isHumanTeam1 = (humanSeat === 0 || humanSeat === 2);
         let isHumanBidWinner = (this.highestBidder === humanSeat);
         let trumpIdx = DDS_SUITS.indexOf(this.trumpSuit);
-        let isHi = (currentLang === 'hi');
+        let isHi = (typeof currentLang !== 'undefined' && currentLang === 'hi');
 
         // 1. Initial Deal & Double-Dummy Par Points (P_par)
         let initialHands = (this.trickSnapshots && this.trickSnapshots[0] && this.trickSnapshots[0].hands)
@@ -1144,9 +1217,12 @@ export class TwentyEightEngine {
               ] : null);
 
         let parPoints = 16;
-        if (initialHands) {
+        if (initialHands && trumpIdx >= 0) {
             try {
-                parPoints = Math.round(TwentyEightDDS.solvePar(initialHands, 0, trumpIdx, true));
+                let initLead = (this.roundTricks && this.roundTricks[0] && typeof this.roundTricks[0].leader === 'number')
+                    ? this.roundTricks[0].leader : 0;
+                let rawPar = TwentyEightDDS.solvePar(initialHands, initLead, trumpIdx, true);
+                if (Number.isFinite(rawPar)) parPoints = Math.round(rawPar);
             } catch (e) {
                 console.warn("DDS solvePar fallback:", e);
             }
@@ -1154,7 +1230,7 @@ export class TwentyEightEngine {
 
         // 2. Expected Contract Equity (ECE) & Multi-Trick Rollback Regret
         let paceGraph = [];
-        let maxRegret = -1;
+        let maxRegret = 0;
         let bestInflectionTrick = 0;
         let bestCardPlayed = null;
         let bestOptimalCard = null;
@@ -1166,20 +1242,28 @@ export class TwentyEightEngine {
             let snap = (this.trickSnapshots && this.trickSnapshots[i]) ? this.trickSnapshots[i] : null;
             let trickNum = t.trickNum || (i + 1);
 
-            let t1PtsSoFar = t.t1TotalAfter || 0;
+            let t1PtsSoFar = Number.isFinite(t.t1TotalAfter) ? t.t1TotalAfter : 0;
+            let t2PtsSoFar = Number.isFinite(t.t2TotalAfter) ? t.t2TotalAfter : 0;
+            let totalPts = t1PtsSoFar + t2PtsSoFar;
             let remainingPar = 0;
             let nextSnap = (this.trickSnapshots && this.trickSnapshots[i + 1]) ? this.trickSnapshots[i + 1] : null;
-            if (nextSnap && nextSnap.hands && i < this.roundTricks.length - 1) {
-                try {
-                    let nextLead = (t.winningPlayer !== undefined) ? t.winningPlayer : (t.plays && t.plays[0] ? t.plays[0].player : 0);
-                    remainingPar = TwentyEightDDS.solvePar(nextSnap.hands, nextLead, trumpIdx, this.trumpRevealed);
-                } catch (e) {}
+            if (i < this.roundTricks.length - 1) {
+                if (nextSnap && nextSnap.hands && trumpIdx >= 0) {
+                    try {
+                        let nextLead = (t.winningPlayer !== undefined) ? t.winningPlayer : (t.plays && t.plays[0] ? t.plays[0].player : 0);
+                        let rawRem = TwentyEightDDS.solvePar(nextSnap.hands, nextLead, trumpIdx, this.trumpRevealed);
+                        remainingPar = Number.isFinite(rawRem) ? rawRem : 0;
+                    } catch (e) {
+                        remainingPar = Math.max(0, 28 - totalPts) * (totalPts > 0 ? (t1PtsSoFar / totalPts) : 0.5);
+                    }
+                } else {
+                    remainingPar = Math.max(0, 28 - totalPts) * (totalPts > 0 ? (t1PtsSoFar / totalPts) : 0.5);
+                }
             }
-            let currentECE = (t1PtsSoFar + remainingPar) - team1Target;
+            let currentECE = Math.max(-28, Math.min(28, (t1PtsSoFar + remainingPar) - team1Target));
             let deltaECE = currentECE - prevECE;
             prevECE = currentECE;
 
-            let totalPts = (t.t1TotalAfter || 0) + (t.t2TotalAfter || 0);
             let legacyPace = t1PtsSoFar - (team1Target * (totalPts / 28.0));
 
             paceGraph.push({
@@ -1187,18 +1271,18 @@ export class TwentyEightEngine {
                 ece: Math.round(currentECE * 10) / 10,
                 paceDelta: Math.round(legacyPace * 10) / 10,
                 deltaChange: Math.round(deltaECE * 10) / 10,
-                pointsInTrick: t.points,
+                pointsInTrick: t.points || 0,
                 winningTeam: t.winningTeam
             });
 
             // Multi-Trick Regret Evaluation for Human Player
-            if (snap && snap.hands && snap.hands[humanSeat]) {
-                let humanHandAtTrick = snap.hands[humanSeat];
-                let humanPlay = t.plays ? t.plays.find(p => p.player === humanSeat) : null;
+            if (snap && snap.hands && Array.isArray(snap.hands[humanSeat]) && trumpIdx >= 0) {
+                let humanHandAtTrick = snap.hands[humanSeat].filter(Boolean);
+                let humanPlay = t.plays ? t.plays.find(p => p && p.player === humanSeat) : null;
                 let cardPlayedStr = humanPlay && humanPlay.card ? `${humanPlay.card.rank}${humanPlay.card.suit}` : null;
 
                 if (cardPlayedStr && humanHandAtTrick.length > 1) {
-                    let leadSuit = (t.plays && t.plays.length > 0 && t.plays[0].card) ? t.plays[0].card.suit : null;
+                    let leadSuit = (t.plays && t.plays.length > 0 && t.plays[0] && t.plays[0].card) ? t.plays[0].card.suit : null;
                     let legalCards = humanHandAtTrick;
                     if (leadSuit && humanHandAtTrick.some(c => c.suit === leadSuit)) {
                         legalCards = humanHandAtTrick.filter(c => c.suit === leadSuit);
@@ -1209,6 +1293,7 @@ export class TwentyEightEngine {
                             let playsBeforeHuman = [];
                             if (t.plays) {
                                 for (let p of t.plays) {
+                                    if (!p || !p.card) continue;
                                     if (p.player === humanSeat) break;
                                     playsBeforeHuman.push({ player: p.player, card: p.card });
                                 }
@@ -1222,13 +1307,18 @@ export class TwentyEightEngine {
                                 legalCards
                             );
 
-                            let playedVal = equities[cardPlayedStr] !== undefined ? equities[cardPlayedStr] : -Infinity;
+                            const toHumanVal = (v) => isHumanTeam1 ? v : (28 - v);
+                            let playedVal = (equities[cardPlayedStr] !== undefined && Number.isFinite(equities[cardPlayedStr]))
+                                ? toHumanVal(equities[cardPlayedStr])
+                                : -Infinity;
                             let maxVal = -Infinity;
                             let optCard = cardPlayedStr;
 
                             for (let cKey in equities) {
-                                if (equities[cKey] > maxVal) {
-                                    maxVal = equities[cKey];
+                                if (!Number.isFinite(equities[cKey])) continue;
+                                let hv = toHumanVal(equities[cKey]);
+                                if (hv > maxVal) {
+                                    maxVal = hv;
                                     optCard = cKey;
                                 }
                             }
@@ -1295,8 +1385,8 @@ export class TwentyEightEngine {
         let playedPtVal = (pRank === 'J' ? 3 : (pRank === '9' ? 2 : ((pRank === 'A' || pRank === '10') ? 1 : 0)));
         let optPtVal = (oRank === 'J' ? 3 : (oRank === '9' ? 2 : ((oRank === 'A' || oRank === '10') ? 1 : 0)));
 
-        let trkObj = (this.roundTricks && bestInflectionTrick > 0 && bestInflectionTrick <= this.roundTricks.length) 
-            ? this.roundTricks[bestInflectionTrick - 1] 
+        let trkObj = (this.roundTricks && bestInflectionTrick > 0)
+            ? (this.roundTricks.find(t => t.trickNum === bestInflectionTrick) || this.roundTricks[bestInflectionTrick - 1] || null)
             : null;
         let trkWinner = trkObj ? trkObj.winningPlayer : -1;
         let didOpponentsWinTrick = (trkWinner !== -1 && (trkWinner % 2 !== humanSeat % 2));
@@ -1362,20 +1452,22 @@ export class TwentyEightEngine {
             this.roundEventLog.bidding.winner = this.highestBidder;
             this.roundEventLog.bidding.contract = this.currentBid;
             this.roundEventLog.bidding.trumpSuit = this.trumpSuit;
+            if (!Array.isArray(this.roundEventLog.bidding.humanDeal1)) this.roundEventLog.bidding.humanDeal1 = [];
             if (!this.roundEventLog.bidding.humanDeal1.length && deal1Cards.length) {
                 this.roundEventLog.bidding.humanDeal1 = deal1Cards;
             }
         }
 
         let d1HonorPts = deal1Cards.reduce((acc, cStr) => {
+            if (typeof cStr !== 'string' || cStr.length < 2) return acc;
             let r = cStr.slice(0, -1);
             return acc + (r === 'J' ? 3 : (r === '9' ? 2 : ((r === 'A' || r === '10') ? 1 : 0)));
         }, 0);
 
         let deal2Cards = (this.deal2Hands && this.deal2Hands[humanSeat]) ? this.deal2Hands[humanSeat].map(c => `${c.rank}${c.suit}`) : [];
         let humanBid = (this.playerBids && this.playerBids[humanSeat] && this.playerBids[humanSeat] !== 'Pass') ? parseInt(this.playerBids[humanSeat]) : null;
-        let pNames = this.playerNames || (typeof playerCustomNames !== 'undefined' ? playerCustomNames : COMPASS_FULL);
-        let bidderName = pNames[this.highestBidder] || COMPASS_FULL[this.highestBidder] || `Player ${this.highestBidder}`;
+        let pNames = this.playerNames || ((typeof playerCustomNames !== 'undefined' && playerCustomNames) ? playerCustomNames : COMPASS_FULL);
+        let bidderName = (this.highestBidder >= 0 ? (pNames[this.highestBidder] || COMPASS_FULL[this.highestBidder]) : null) || `Player ${this.highestBidder}`;
 
         let biddingRating = "Optimal";
         let biddingSummary = "";
@@ -1535,16 +1627,18 @@ export class TwentyEightEngine {
             if (bidTeam === 1) this.t1GamePts -= this.gamePointsWon; else this.t2GamePts -= this.gamePointsWon;
         }
 
-        // Record career stats for the local human player's team
-        try {
-            let myTeam = (typeof mySeat !== 'undefined' && (mySeat === 1 || mySeat === 3)) ? 2 : 1;
-            let isHumanWin = (bidTeam === myTeam && this.roundSuccess) || (bidTeam !== myTeam && !this.roundSuccess);
-            let humanBidder = (bidTeam === myTeam);
-            let myTrickPts = (myTeam === 1) ? this.t1TrickPts : this.t2TrickPts;
-            let diff = (typeof currentDifficulty !== 'undefined') ? currentDifficulty : 'medium';
-            recordMatchInCareer(isHumanWin, humanBidder, this.roundSuccess, this.currentBid, myTrickPts, diff);
-        } catch (statsErr) {
-            console.warn('[calculateRoundScore] Failed to record career stats:', statsErr);
+        // Record career stats for the local human player's team (skip spectators)
+        if (typeof mySeat === 'undefined' || mySeat !== 99) {
+            try {
+                let myTeam = (typeof mySeat !== 'undefined' && (mySeat === 1 || mySeat === 3)) ? 2 : 1;
+                let isHumanWin = (bidTeam === myTeam && this.roundSuccess) || (bidTeam !== myTeam && !this.roundSuccess);
+                let humanBidder = (bidTeam === myTeam);
+                let myTrickPts = (myTeam === 1) ? this.t1TrickPts : this.t2TrickPts;
+                let diff = (typeof currentDifficulty !== 'undefined') ? currentDifficulty : 'medium';
+                recordMatchInCareer(isHumanWin, humanBidder, this.roundSuccess, this.currentBid, myTrickPts, diff);
+            } catch (statsErr) {
+                console.warn('[calculateRoundScore] Failed to record career stats:', statsErr);
+            }
         }
     }
 
@@ -1554,15 +1648,17 @@ export class TwentyEightEngine {
             console.warn(`Illegal trump reveal rejected for player ${requesterIndex}`);
             return;
         }
+        this.stateSeq = (this.stateSeq || 0) + 1;
         this.trumpRevealed = true;
         this.justRevealedBy = autoEndReveal ? -1 : requesterIndex;
         if (!autoEndReveal) {
             this.justRevealedInCurrentTrick = true;
             this.justRevealedByPlayer = requesterIndex;
-            if (requesterIndex === 0) {
+            const humanSeatRev = (typeof mySeat !== 'undefined' && mySeat !== 99 && mySeat >= 0 && mySeat < 4) ? mySeat : 0;
+            if (requesterIndex === humanSeatRev) {
                 let trickPts = this._countPointsInTrick();
                 let currentWinner = this._getCurrentTrickWinner();
-                let partnerWinning = currentWinner && currentWinner.player === 2;
+                let partnerWinning = currentWinner && currentWinner.player === ((humanSeatRev + 2) % 4);
                 if (trickPts <= 1 || partnerWinning) {
                     this.pendingPrematureReveal = {
                         trickNum: this.roundTricks.length + 1,
@@ -1595,11 +1691,16 @@ export class TwentyEightEngine {
     }
 
     exportStateForClient(clientSeat) {
+        if (typeof PeerManager === 'undefined' || !PeerManager) return null;
         return PeerManager.getSanitizedStateForPeer(this, clientSeat);
     }
 
     syncFromMasterState(state) {
         if (!state) return;
+
+        if (state.stateSeq !== undefined) {
+            this.stateSeq = state.stateSeq;
+        }
 
         // 1. Detect Round Transition: Wipe stale round tricks, anim flags, and deal locks
         let isNewRound = (state.roundId !== undefined && state.roundId !== this.roundId);
@@ -1609,7 +1710,7 @@ export class TwentyEightEngine {
             this.trickCards = [];
             if (typeof ui !== 'undefined' && ui) {
                 ui.lastAnimatedDealKey = null;
-                ui.clearActiveDealAnimation();
+                if (typeof ui.clearActiveDealAnimation === 'function') ui.clearActiveDealAnimation();
                 ui.animatingTrick = false;
                 ui.animatingReveal = false;
                 ui.pendingMasterState = null;
@@ -1619,11 +1720,14 @@ export class TwentyEightEngine {
             this.roundId = state.roundId;
         }
 
+        const seatLocal = (typeof mySeat !== 'undefined') ? mySeat : 0;
+
         if (state.autoPlaySeats) {
-            autoPlaySeats = state.autoPlaySeats;
-            if (typeof mySeat !== 'undefined' && mySeat !== 99 && mySeat >= 0 && mySeat < 4) {
+            if (typeof window !== 'undefined') window.autoPlaySeats = state.autoPlaySeats;
+            else if (typeof autoPlaySeats !== 'undefined') autoPlaySeats = state.autoPlaySeats;
+            if (seatLocal !== 99 && seatLocal >= 0 && seatLocal < 4 && typeof document !== 'undefined') {
                 const banner = document.getElementById('afk-resume-banner');
-                if (banner) banner.style.display = autoPlaySeats[mySeat] ? 'flex' : 'none';
+                if (banner) banner.style.display = state.autoPlaySeats[seatLocal] ? 'flex' : 'none';
             }
         }
 
@@ -1632,10 +1736,12 @@ export class TwentyEightEngine {
             this.turnDurationMs = state.turnDurationMs || 30000;
         }
         if (state.humanSeats) {
-            humanSeats = state.humanSeats;
+            if (typeof window !== 'undefined') window.humanSeats = state.humanSeats;
+            else if (typeof humanSeats !== 'undefined') humanSeats = state.humanSeats;
         }
         if (state.playerCustomNames) {
-            playerCustomNames = state.playerCustomNames;
+            if (typeof window !== 'undefined') window.playerCustomNames = state.playerCustomNames;
+            else if (typeof playerCustomNames !== 'undefined') playerCustomNames = state.playerCustomNames;
         }
 
         this.t1TrickPts = state.t1TrickPts || 0; this.t2TrickPts = state.t2TrickPts || 0;
@@ -1651,8 +1757,10 @@ export class TwentyEightEngine {
         }
 
         // Deal Phase Regression Guard: Never regress client back to DEALING if client already finished this deal
-        let isDealRegress = (!isNewRound && (state.phase === 'DEALING_1' || state.phase === 'DEALING_2') && 
-                            (this.phase !== 'DEALING_1' && this.phase !== 'DEALING_2' && this.phase !== 'LOBBY'));
+        let isDealRegress = !isNewRound && (
+            (state.phase === 'DEALING_1' && this.phase !== 'DEALING_1' && this.phase !== 'LOBBY') ||
+            (state.phase === 'DEALING_2' && (this.phase === 'PLAYING' || this.phase === 'TRICK_OVER' || this.phase === 'ROUND_OVER'))
+        );
 
         if (state.phase === 'TRICK_OVER' && localTricksCount > masterTricksCount) {
             // Already resolved this trick locally - keep current playing state
@@ -1673,18 +1781,18 @@ export class TwentyEightEngine {
         this.roundSuccess = state.roundSuccess; this.gamePointsWon = state.gamePointsWon;
         this.pairDeclared = !!state.pairDeclared; this.pairDeclaringTeam = state.pairDeclaringTeam;
 
-        if (!this.trumpRevealed) ui.uiTrumpRevealed = false;
-        if (this.phase !== 'ROUND_OVER') {
+        if (!this.trumpRevealed && typeof ui !== 'undefined' && ui) ui.uiTrumpRevealed = false;
+        if (this.phase !== 'ROUND_OVER' && typeof document !== 'undefined') {
             const endM = document.getElementById('end-modal');
             if (endM) endM.style.display = 'none';
         }
         
         let isDealPhase = (this.phase === 'DEALING_1' || this.phase === 'DEALING_2');
         let sizes = state.handSizes || [0, 0, 0, 0];
-        if (mySeat !== 99 && mySeat >= 0 && mySeat < 4) {
-            this.players[mySeat] = state.myHand || []; 
+        if (seatLocal !== 99 && seatLocal >= 0 && seatLocal < 4) {
+            this.players[seatLocal] = state.myHand || []; 
             for(let i=0; i<4; i++) {
-                if(i !== mySeat) this.players[i] = Array.from({ length: sizes[i] || 0 }, () => ({ isNew: isDealPhase }));
+                if(i !== seatLocal) this.players[i] = Array.from({ length: sizes[i] || 0 }, () => ({ isNew: isDealPhase }));
             }
         } else {
             for(let i=0; i<4; i++) this.players[i] = Array.from({ length: sizes[i] || 0 }, () => ({ isNew: isDealPhase }));

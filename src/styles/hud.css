@@ -111,6 +111,8 @@ html, body, .game-shell {
     background: radial-gradient(ellipse at 50% 48%, var(--felt-center) 0%, var(--felt-mid) 60%, var(--felt-edge) 100%);
     color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; overflow: hidden;
     display: flex; flex-direction: column; user-select: none; -webkit-font-smoothing: antialiased;
+}
+.game-shell {
     padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
 }
 body::before {
@@ -227,9 +229,9 @@ body::before {
     animation: potPulse 0.3s ease-out;
 }
 @keyframes potPulse {
-    0% { transform: translateX(-50%) scale(1); }
-    50% { transform: translateX(-50%) scale(1.22); filter: drop-shadow(0 0 14px var(--gold-bright)); }
-    100% { transform: translateX(-50%) scale(1); }
+    0% { transform: scale(1); }
+    50% { transform: scale(1.22); filter: drop-shadow(0 0 14px var(--gold-bright)); }
+    100% { transform: scale(1); }
 }
 
 

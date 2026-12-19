@@ -2,7 +2,7 @@
  * settings.js - Game Settings, Viewport Metrics, Difficulty & POV Orientation
  * Manages 1st-Person vs Compass POV projection, safe areas, AI pacing, and UI dialogues.
  */
-import { playSound } from './AudioHaptics.js';
+import { playSound, triggerHaptic } from './AudioHaptics.js';
 import { I18N, currentLang, applyLanguage } from './i18n.js';
 import { updateTopCompassBar, broadcastNetMessage } from '../net/network.js';
 import { showGameToast } from './TacticalModal.js';
@@ -15,22 +15,6 @@ function getVisualPosition(pIndex) {
 function getPlayerAtVisualPosition(posIndex) {
     if (mySeat === 99 || tableOrientation === 'COMPASS') return posIndex;
     return (mySeat + posIndex) % 4;
-}
-
-function triggerHaptic(type) {
-    if (typeof navigator === 'undefined' || !('vibrate' in navigator) || typeof navigator.vibrate !== 'function') return;
-    try {
-        if (type === 'turn') {
-            // Short, multiple crisp pulse (25ms) when it becomes Your Turn to play or bid
-            navigator.vibrate([25, 40, 25]);
-        } else if (type === 'pair') {
-            // Double-pulse (40ms) when a Royal Pair (K+Q) is declared
-            navigator.vibrate([40, 50, 40]);
-        } else if (type === 'reveal') {
-            // Dramatic heavy vibration (80ms) when the Secret Trump is Revealed
-            navigator.vibrate([80, 50, 120]);
-        }
-    } catch(e) {}
 }
 
 
@@ -131,42 +115,56 @@ function syncSettingsModalUI() {
 
 var showTurnTimerSetting = true;
 try {
-    let saved = localStorage.getItem('twentyEight_showTurnTimer');
+    let saved = (typeof localStorage !== 'undefined') ? localStorage.getItem('twentyEight_showTurnTimer') : null;
     if (saved !== null) {
         showTurnTimerSetting = (saved === 'true');
-        if (!showTurnTimerSetting) document.body.classList.add('hide-turn-timer');
+        if (!showTurnTimerSetting && typeof document !== 'undefined' && document.body) {
+            document.body.classList.add('hide-turn-timer');
+        }
     }
 } catch(e) {}
+if (typeof window !== 'undefined') window.showTurnTimerSetting = showTurnTimerSetting;
 
 function setTimerVisibilityUI(show) {
-    showTurnTimerSetting = show;
-    try { localStorage.setItem('twentyEight_showTurnTimer', show ? 'true' : 'false'); } catch(e) {}
-    if (show) {
-        document.body.classList.remove('hide-turn-timer');
-    } else {
-        document.body.classList.add('hide-turn-timer');
+    showTurnTimerSetting = Boolean(show);
+    if (typeof window !== 'undefined') window.showTurnTimerSetting = showTurnTimerSetting;
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('twentyEight_showTurnTimer', showTurnTimerSetting ? 'true' : 'false');
+        }
+    } catch(e) {}
+    if (typeof document !== 'undefined' && document.body) {
+        if (showTurnTimerSetting) {
+            document.body.classList.remove('hide-turn-timer');
+        } else {
+            document.body.classList.add('hide-turn-timer');
+        }
     }
     syncSettingsModalUI();
 }
 
 function setDifficultyUI(diff) {
-    currentDifficulty = diff;
-    try { localStorage.setItem('twentyEight_difficulty', diff); } catch(e) {}
+    const safeDiff = ['easy', 'medium', 'hard'].includes(diff) ? diff : 'medium';
+    setDifficulty(safeDiff);
     syncSettingsModalUI();
     if (typeof showGameToast === 'function') {
-        showGameToast(`🤖 AI Difficulty: <b>${diff.toUpperCase()}</b>`, 1800);
+        showGameToast(`🤖 AI Difficulty: <b>${safeDiff.toUpperCase()}</b>`, 1800);
     }
 }
 
 function setOrientationUI(mode) {
     tableOrientation = (mode === 'COMPASS') ? 'COMPASS' : 'FIRST_PERSON';
-    try { localStorage.setItem('twentyeight_orientation', tableOrientation); } catch(e) {}
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('twentyeight_orientation', tableOrientation);
+        }
+    } catch(e) {}
     updateOrientationUI();
     syncSettingsModalUI();
     if (typeof ui !== 'undefined' && ui) {
-        ui.updatePlayerNames();
-        ui.renderStaticBoard();
-        ui.syncTable();
+        if (typeof ui.updatePlayerNames === 'function') ui.updatePlayerNames();
+        if (typeof ui.renderStaticBoard === 'function') ui.renderStaticBoard();
+        if (typeof ui.syncTable === 'function') ui.syncTable();
     }
     if (typeof showGameToast === 'function') {
         let label = tableOrientation === 'FIRST_PERSON' ? '1st-Person (You at Bottom)' : 'Fixed Compass';
@@ -175,13 +173,22 @@ function setOrientationUI(mode) {
 }
 
 function setSpeedUI(speed) {
-    const numSpeed = parseFloat(speed) || 1.0;
+    if (typeof gameMode !== 'undefined' && gameMode === 'multi' && typeof isHost !== 'undefined' && !isHost) {
+        if (typeof showGameToast === 'function') {
+            showGameToast('⚡ Table pace is synchronized by the Room Host.', 2000);
+        }
+        return;
+    }
+    const parsed = parseFloat(speed);
+    const numSpeed = (Number.isFinite(parsed) && parsed > 0) ? Math.max(0.5, Math.min(2.0, parsed)) : 1.0;
     const speedToDelay = { 0.5: 2.0, 0.75: 1.33, 1.0: 1.0, 1.5: 0.65, 2.0: 0.5 };
     const delayMult = speedToDelay[numSpeed] || (1 / numSpeed);
-    window.GAME_SPEED_MULTIPLIER = delayMult;
+    if (typeof window !== 'undefined') window.GAME_SPEED_MULTIPLIER = delayMult;
     try {
-        localStorage.setItem('28_table_speed', delayMult.toString());
-        localStorage.setItem('twentyEight_speed', numSpeed.toString());
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('28_table_speed', delayMult.toString());
+            localStorage.setItem('twentyEight_speed', numSpeed.toString());
+        }
     } catch(e) {}
     updateTableSpeedUI();
     syncSettingsModalUI();
@@ -226,8 +233,10 @@ function updateOrientationUI() {
 // ==================== RESPONSIVE SCREEN DETECTOR & ADAPTIVE LAYOUT ====================
 
 function updateScreenMetrics() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
     const w = window.innerWidth;
     const h = window.innerHeight;
+    if (!w || !h) return;
     const ar = w / h;
     const docEl = document.documentElement || document.body;
     if (!docEl || !docEl.style || typeof docEl.style.setProperty !== 'function') return;
@@ -316,20 +325,29 @@ function updateScreenMetrics() {
     else if (isTallPhone) safeBottom = 10;
     docEl.style.setProperty('--south-bottom', safeBottom + 'px');
 }
+let _orientResizeTimer = null;
 if (typeof window !== 'undefined') {
     updateScreenMetrics();
     window.addEventListener('resize', updateScreenMetrics);
-    window.addEventListener('orientationchange', () => { setTimeout(updateScreenMetrics, 120); });
+    window.addEventListener('orientationchange', () => {
+        clearTimeout(_orientResizeTimer);
+        _orientResizeTimer = setTimeout(updateScreenMetrics, 120);
+    });
     if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', updateScreenMetrics);
     }
 }
 
 function toggleFullscreen() {
+    if (typeof document === 'undefined') return;
     if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {});
+        if (document.documentElement && typeof document.documentElement.requestFullscreen === 'function') {
+            document.documentElement.requestFullscreen().catch(() => {});
+        }
     } else {
-        if (document.exitFullscreen) document.exitFullscreen();
+        if (typeof document.exitFullscreen === 'function') {
+            document.exitFullscreen().catch(() => {});
+        }
     }
 }
 
@@ -377,9 +395,9 @@ function updateTableSpeedUI() {
         else if (mult === 0.35) title = 'Turbo Blitz';
         btn.title = `Table Pace: ${title}`;
     }
-    if (window.gsap && gsap.globalTimeline) {
+    if (typeof window !== 'undefined' && window.gsap && window.gsap.globalTimeline) {
         let ts = Math.min(2.5, Math.max(0.4, 1 / mult));
-        gsap.globalTimeline.timeScale(ts);
+        window.gsap.globalTimeline.timeScale(ts);
     }
 }
 
@@ -400,6 +418,7 @@ function cycleTableSpeed() {
     window.GAME_SPEED_MULTIPLIER = current;
     try { localStorage.setItem('28_table_speed', current.toString()); } catch(e) {}
     updateTableSpeedUI();
+    syncSettingsModalUI();
     playSound('rustle');
 
     if (gameMode === 'multi' && isHost) {
@@ -436,8 +455,8 @@ function getBotThinkTimeMs(engine, botSeat, legalCards) {
 
         // 4. Void in led suit while Trump is still secret -> Dramatic human hesitation
         const ledSuit = engine.leadSuit || (engine.trickCards[0] && engine.trickCards[0].card ? engine.trickCards[0].card.suit : null);
-        const hand = engine.players[botSeat] || [];
-        const hasLedSuit = hand.some(c => c.suit === ledSuit);
+        const hand = (engine && engine.players && engine.players[botSeat]) ? engine.players[botSeat] : [];
+        const hasLedSuit = hand.some(c => c && c.suit === ledSuit);
         if (ledSuit && !hasLedSuit && !engine.trumpRevealed) {
             delay += 1250;
         }
@@ -454,16 +473,23 @@ function getBotThinkTimeMs(engine, botSeat, legalCards) {
 
 let currentDifficulty = 'medium';
 try {
-    const savedDiff = localStorage.getItem('twenty_eight_difficulty');
+    const savedDiff = (typeof localStorage !== 'undefined') ? (localStorage.getItem('twenty_eight_difficulty') || localStorage.getItem('twentyEight_difficulty')) : null;
     if (savedDiff && ['easy', 'medium', 'hard'].includes(savedDiff)) {
         currentDifficulty = savedDiff;
     }
 } catch(e) {}
+if (typeof window !== 'undefined') window.currentDifficulty = currentDifficulty;
 
 function setDifficulty(diff) {
     if (!['easy', 'medium', 'hard'].includes(diff)) diff = 'medium';
     currentDifficulty = diff;
-    try { localStorage.setItem('twenty_eight_difficulty', diff); } catch(e) {}
+    if (typeof window !== 'undefined') window.currentDifficulty = diff;
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('twenty_eight_difficulty', diff);
+            localStorage.setItem('twentyEight_difficulty', diff);
+        }
+    } catch(e) {}
     updateDifficultyUI();
 }
 
@@ -542,13 +568,19 @@ if (typeof document !== 'undefined') {
 function startSinglePlayer() {
     requestScreenWakeLock();
     gameMode = 'ai'; mySeat = 0; isHost = true; humanSeats = [0]; viewMode = 'FULL';
-    myNickname = document.getElementById('player-name-input').value.trim() || "Player 1";
+    const nameInput = document.getElementById('player-name-input');
+    myNickname = (nameInput && nameInput.value ? nameInput.value.trim() : '') || "Player 1";
     playerCustomNames[0] = myNickname;
     updateTopCompassBar();
-    document.getElementById('menu-sections').style.display = 'none';
-    document.getElementById('lobby-status').innerText = 'Single Player vs 3 Grandmaster Bots Ready.';
-    document.getElementById('lobby-status').style.display = 'block';
-    document.getElementById('host-controls').style.display = 'flex';
+    const menuSections = document.getElementById('menu-sections');
+    if (menuSections) menuSections.style.display = 'none';
+    const lobbyStatus = document.getElementById('lobby-status');
+    if (lobbyStatus) {
+        lobbyStatus.innerText = 'Single Player vs 3 Grandmaster Bots Ready.';
+        lobbyStatus.style.display = 'block';
+    }
+    const hostControls = document.getElementById('host-controls');
+    if (hostControls) hostControls.style.display = 'flex';
     const inviteBtn = document.getElementById('btn-view-invite');
     if (inviteBtn) inviteBtn.style.display = 'none';
     const backBtn = document.getElementById('btn-back-menu');
@@ -556,10 +588,14 @@ function startSinglePlayer() {
 }
 
 function backToMainMenu() {
-    document.getElementById('start-screen').style.display = 'flex';
-    document.getElementById('menu-sections').style.display = 'grid';
-    document.getElementById('lobby-status').style.display = 'none';
-    document.getElementById('host-controls').style.display = 'none';
+    const startScreen = document.getElementById('start-screen');
+    if (startScreen) startScreen.style.display = 'flex';
+    const menuSections = document.getElementById('menu-sections');
+    if (menuSections) menuSections.style.display = 'grid';
+    const lobbyStatus = document.getElementById('lobby-status');
+    if (lobbyStatus) lobbyStatus.style.display = 'none';
+    const hostControls = document.getElementById('host-controls');
+    if (hostControls) hostControls.style.display = 'none';
     const rosterCard = document.querySelector('.lobby-roster-card');
     if (rosterCard) rosterCard.remove();
 }

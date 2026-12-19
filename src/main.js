@@ -151,20 +151,23 @@ function triggerVictoryConfetti() {
             colors: casinoColors
         });
         setTimeout(() => {
-            confetti({
-                particleCount: 55,
-                angle: 60,
-                spread: 55,
-                origin: { x: 0.05, y: 0.7 },
-                colors: casinoColors
-            });
-            confetti({
-                particleCount: 55,
-                angle: 120,
-                spread: 55,
-                origin: { x: 0.95, y: 0.7 },
-                colors: casinoColors
-            });
+            if (typeof confetti !== 'function') return;
+            try {
+                confetti({
+                    particleCount: 55,
+                    angle: 60,
+                    spread: 55,
+                    origin: { x: 0.05, y: 0.7 },
+                    colors: casinoColors
+                });
+                confetti({
+                    particleCount: 55,
+                    angle: 120,
+                    spread: 55,
+                    origin: { x: 0.95, y: 0.7 },
+                    colors: casinoColors
+                });
+            } catch(e) {}
         }, 260);
     } catch(e) {}
 }
@@ -192,12 +195,22 @@ if (typeof window !== 'undefined') {
 
 function installPWA() {
     if (!deferredPWAInstallPrompt) return;
-    deferredPWAInstallPrompt.prompt();
-    deferredPWAInstallPrompt.userChoice.then(() => {
+    try {
+        deferredPWAInstallPrompt.prompt();
+        if (deferredPWAInstallPrompt.userChoice && typeof deferredPWAInstallPrompt.userChoice.then === 'function') {
+            deferredPWAInstallPrompt.userChoice
+                .then(() => {
+                    deferredPWAInstallPrompt = null;
+                    const btn = document.getElementById('pwa-install-btn');
+                    if (btn) btn.style.display = 'none';
+                })
+                .catch(() => {
+                    deferredPWAInstallPrompt = null;
+                });
+        }
+    } catch (e) {
         deferredPWAInstallPrompt = null;
-        const btn = document.getElementById('pwa-install-btn');
-        if (btn) btn.style.display = 'none';
-    });
+    }
 }
 
 // Instantiate Singletons
@@ -274,10 +287,10 @@ window.hostStartGame = hostStartGame;
 window.resetServerLobby = resetServerLobby;
 
 // Service Worker Registration
-if ('serviceWorker' in navigator) {
+if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('/sw.js')
-            .then(reg => console.log('SW v4.0.0 registered with scope:', reg.scope))
+            .then(reg => console.log('SW registered with scope:', reg.scope))
             .catch(err => console.warn('SW registration skipped:', err));
     });
 }

@@ -1,6 +1,7 @@
 :root {
     --felt-center: #165b36; --felt-mid: #0c3820; --felt-edge: #04140b;
     --gold-primary: #e5c158; --gold-bright: #fff3c4; --gold-deep: #9e7818;
+    --gold-border: rgba(229, 193, 88, 0.45);
     --gold-glow: rgba(229, 193, 88, 0.55);
     --team1-blue: #38bdf8; --team2-coral: #fb7185;
     --danger: #ef4444; --success: #22c55e;

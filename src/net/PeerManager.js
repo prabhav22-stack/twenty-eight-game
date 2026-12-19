@@ -13,25 +13,40 @@ export class PeerManager {
     static getSanitizedStateForPeer(masterEngine, clientSeat) {
         if (!masterEngine) return null;
 
+        const players = Array.isArray(masterEngine.players) ? masterEngine.players : [];
         const handSizes = [
-            (masterEngine.players[0] || []).length,
-            (masterEngine.players[1] || []).length,
-            (masterEngine.players[2] || []).length,
-            (masterEngine.players[3] || []).length
+            Array.isArray(players[0]) ? players[0].length : 0,
+            Array.isArray(players[1]) ? players[1].length : 0,
+            Array.isArray(players[2]) ? players[2].length : 0,
+            Array.isArray(players[3]) ? players[3].length : 0
         ];
 
+        const isValidPlayerSeat = Number.isInteger(clientSeat) && clientSeat >= 0 && clientSeat < 4;
         let clientHand = [];
-        if (clientSeat !== 99 && clientSeat >= 0 && clientSeat < 4) {
-            clientHand = (masterEngine.players[clientSeat] || []).map(card => ({
-                suit: card.suit,
-                rank: card.rank,
-                value: card.value,
-                power: card.power
-            }));
+        if (isValidPlayerSeat && Array.isArray(players[clientSeat])) {
+            clientHand = players[clientSeat]
+                .filter(card => card && typeof card === 'object')
+                .map(card => ({
+                    suit: card.suit,
+                    rank: card.rank,
+                    value: card.value,
+                    power: card.power
+                }));
         }
 
-        const canSeeTrump = masterEngine.trumpRevealed || (clientSeat === masterEngine.highestBidder);
-        const projectedTrumpSuit = canSeeTrump ? masterEngine.trumpSuit : null;
+        const trumpRevealed = !!masterEngine.trumpRevealed;
+        const canSeeTrump = trumpRevealed || (isValidPlayerSeat && clientSeat === masterEngine.highestBidder);
+        const projectedTrumpSuit = canSeeTrump ? (masterEngine.trumpSuit || null) : null;
+
+        const safeAutoPlay = (typeof autoPlaySeats !== 'undefined' && Array.isArray(autoPlaySeats))
+            ? autoPlaySeats.slice(0, 4)
+            : ((typeof window !== 'undefined' && Array.isArray(window.autoPlaySeats)) ? window.autoPlaySeats.slice(0, 4) : [false, false, false, false]);
+        const safeHumanSeats = (typeof humanSeats !== 'undefined' && Array.isArray(humanSeats))
+            ? humanSeats.slice()
+            : ((typeof window !== 'undefined' && Array.isArray(window.humanSeats)) ? window.humanSeats.slice() : [0]);
+        const safeCustomNames = (typeof playerCustomNames !== 'undefined' && Array.isArray(playerCustomNames))
+            ? playerCustomNames.slice(0, 4)
+            : ((typeof window !== 'undefined' && Array.isArray(window.playerCustomNames)) ? window.playerCustomNames.slice(0, 4) : ["SOUTH", "EAST", "NORTH", "WEST"]);
 
         return {
             speedMultiplier: (typeof window !== 'undefined' && window.GAME_SPEED_MULTIPLIER) || 1.0,
@@ -44,30 +59,32 @@ export class PeerManager {
             currentBid: masterEngine.currentBid,
             currentTurn: masterEngine.currentTurn,
             phase: masterEngine.phase,
-            trickCards: (masterEngine.trickCards || []).map(tc => ({
-                card: { suit: tc.card.suit, rank: tc.card.rank, value: tc.card.value, power: tc.card.power },
-                player: tc.player
-            })),
+            trickCards: (Array.isArray(masterEngine.trickCards) ? masterEngine.trickCards : [])
+                .filter(tc => tc && tc.card && typeof tc.card === 'object')
+                .map(tc => ({
+                    card: { suit: tc.card.suit, rank: tc.card.rank, value: tc.card.value, power: tc.card.power },
+                    player: tc.player
+                })),
             leadSuit: masterEngine.leadSuit,
             myHand: clientHand,
             handSizes: handSizes,
-            trumpRevealed: masterEngine.trumpRevealed,
+            trumpRevealed: trumpRevealed,
             trumpSuit: projectedTrumpSuit,
             highestBidder: masterEngine.highestBidder,
-            hasHiddenTrump: (!masterEngine.trumpRevealed && !!masterEngine.trumpSuit),
+            hasHiddenTrump: (!trumpRevealed && !!masterEngine.trumpSuit),
             trumpSet: !!masterEngine.trumpSuit,
             justRevealedBy: masterEngine.justRevealedBy,
-            hasPassed: masterEngine.hasPassed || [false, false, false, false],
-            playerBids: masterEngine.playerBids || [null, null, null, null],
-            tricksWonByTeam: masterEngine.tricksWonByTeam,
+            hasPassed: Array.isArray(masterEngine.hasPassed) ? masterEngine.hasPassed.slice(0, 4) : [false, false, false, false],
+            playerBids: Array.isArray(masterEngine.playerBids) ? masterEngine.playerBids.slice(0, 4) : [null, null, null, null],
+            tricksWonByTeam: Array.isArray(masterEngine.tricksWonByTeam) ? masterEngine.tricksWonByTeam.slice(0, 2) : [0, 0],
             roundSuccess: masterEngine.roundSuccess,
             gamePointsWon: masterEngine.gamePointsWon,
             pairDeclared: masterEngine.pairDeclared,
             pairDeclaringTeam: masterEngine.pairDeclaringTeam,
-            roundTricksCount: (masterEngine.roundTricks || []).length,
-            autoPlaySeats: (typeof autoPlaySeats !== 'undefined') ? autoPlaySeats : ((typeof window !== 'undefined' && window.autoPlaySeats) || [false, false, false, false]),
-            humanSeats: (typeof humanSeats !== 'undefined') ? humanSeats : ((typeof window !== 'undefined' && window.humanSeats) || [0]),
-            playerCustomNames: (typeof playerCustomNames !== 'undefined') ? playerCustomNames : ((typeof window !== 'undefined' && window.playerCustomNames) || ["SOUTH", "EAST", "NORTH", "WEST"]),
+            roundTricksCount: Array.isArray(masterEngine.roundTricks) ? masterEngine.roundTricks.length : 0,
+            autoPlaySeats: safeAutoPlay,
+            humanSeats: safeHumanSeats,
+            playerCustomNames: safeCustomNames,
             turnDeadline: masterEngine.turnDeadline || null,
             turnDurationMs: masterEngine.turnDurationMs || 30000
         };

@@ -186,15 +186,23 @@ const I18N = {
     }
 };
 
-let currentLang = (typeof localStorage !== 'undefined' && (localStorage.getItem('twentyEight_lang') || localStorage.getItem('twentyeight_lang'))) || 'en';
+let currentLang = 'en';
+try {
+    const savedLang = (typeof localStorage !== 'undefined') ? (localStorage.getItem('twentyEight_lang') || localStorage.getItem('twentyeight_lang')) : null;
+    if (savedLang === 'en' || savedLang === 'hi') currentLang = savedLang;
+} catch (e) {}
 
 function setLanguage(lang) {
-    currentLang = lang;
-    try { localStorage.setItem('twentyEight_lang', lang); } catch(e) {}
+    currentLang = (lang === 'hi') ? 'hi' : 'en';
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('twentyEight_lang', currentLang);
+        }
+    } catch(e) {}
     applyLanguage();
     if (typeof ui !== 'undefined' && ui) {
-        ui.updatePlayerNames();
-        ui.renderStaticBoard();
+        if (typeof ui.updatePlayerNames === 'function') ui.updatePlayerNames();
+        if (typeof ui.renderStaticBoard === 'function') ui.renderStaticBoard();
     }
 }
 
@@ -210,8 +218,9 @@ function toggleLanguage() {
 }
 
 function applyLanguage() {
+    if (typeof document === 'undefined') return;
     updateOrientationUI();
-    const t = I18N[currentLang];
+    const t = I18N[currentLang] || I18N.en;
     const el = (id) => document.getElementById(id);
     if (el('start-logo-title')) el('start-logo-title').innerText = t.appName;
     if (el('net-ip-subtitle')) el('net-ip-subtitle').innerText = t.subtitle;

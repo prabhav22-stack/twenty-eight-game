@@ -258,7 +258,7 @@
 #start-screen {
     position: fixed; inset: 0;
     background: radial-gradient(circle at 50% 35%, #133923 0%, #030b06 100%);
-    display: flex; flex-direction: column; justify-content: safe center; align-items: center;
+    display: flex; flex-direction: column; justify-content: center; justify-content: safe center; align-items: center;
     z-index: 2000; padding: max(14px, env(safe-area-inset-top, 14px)) 14px max(18px, env(safe-area-inset-bottom, 14px)) 14px; overflow-y: auto;
 }
 @media (max-height: 700px) {
@@ -276,7 +276,7 @@
 #start-screen h1 {
     font-family: 'Cinzel', serif; font-size: clamp(1.6rem, 5.5vw, 2.3rem); margin: 0;
     background: linear-gradient(to bottom, var(--gold-bright), var(--gold-primary));
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent; letter-spacing: 2.5px;
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; letter-spacing: 2.5px;
     text-align: center;
 }
 .subtitle { color: #94a3b8; font-size: 0.68rem; letter-spacing: 2px; text-transform: uppercase; margin: 3px 0 10px 0; text-align: center; }
@@ -836,7 +836,7 @@
     background: rgba(6, 17, 11, 0.96); backdrop-filter: blur(16px);
     border-left: 1.5px solid var(--gold-primary); box-shadow: -10px 0 40px rgba(0,0,0,0.85);
     z-index: 2500; transform: translateX(105%); transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-    display: flex; flex-direction: column; padding: 16px; color: #f8fafc;
+    display: flex; flex-direction: column; padding: max(16px, var(--sat)) max(16px, var(--sar)) max(16px, var(--sab)) 16px; color: #f8fafc;
 }
 #tracker-drawer.open { transform: translateX(0); }
 .tracker-header {

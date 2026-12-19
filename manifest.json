@@ -4,7 +4,7 @@
   "start_url": "/",
   "display": "standalone",
   "background_color": "#030b06",
-  "theme_color": "#0a1a10",
+  "theme_color": "#04140b",
   "description": "Royal Casino 28 Card Game with Grandmaster AI, 3D Animations & Real-Time Multiplayer",
   "orientation": "any",
   "categories": ["games", "card"],

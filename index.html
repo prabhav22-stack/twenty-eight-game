@@ -21,14 +21,14 @@
 <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.1/vanilla-tilt.min.js"></script>
 
-    <link rel="stylesheet" href="src/styles/main.css">
+    <link rel="stylesheet" href="src/styles/main.css?v=4.1.0">
 </head>
 <body class="game-shell">
 <!-- ==================== TOP COMPASS BAR ==================== -->
 <div id="compass-bar">
     <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
         <div class="my-compass-tag" id="my-compass-role">🧭 YOU: CONNECTING...</div>
-        <button class="bar-icon-btn" id="orientation-toggle-btn" onclick="toggleTableOrientation()" title="Table View: 1st-Person vs Compass" style="font-weight:700; font-size:0.72rem; padding:2px 8px; border-radius:12px; display:inline-flex; align-items:center; gap:4px; border:1px solid rgba(229,193,88,0.4); background:rgba(0,0,0,0.5); color:var(--gold-bright); cursor:pointer;">
+        <button type="button" class="bar-icon-btn" id="orientation-toggle-btn" onclick="toggleTableOrientation()" title="Table View: 1st-Person vs Compass" style="font-weight:700; font-size:0.72rem; padding:2px 8px; border-radius:12px; display:inline-flex; align-items:center; gap:4px; border:1px solid rgba(229,193,88,0.4); background:rgba(0,0,0,0.5); color:var(--gold-bright); cursor:pointer;">
             <span style="font-size:0.82rem;">🧭</span> <span id="orientation-btn-text">1st-Person</span>
         </button>
     </div>
@@ -39,13 +39,13 @@
         <span class="c-seat" id="c-seat-3">W: 🤖</span>
     </div>
     <div class="bar-quick-actions top-nav-actions">
-        <button class="bar-icon-btn" onclick="openStatsModal()" id="stats-icon-btn" title="Career Stats & Elo" style="font-weight:700;">🏆 <span id="stats-btn-text">Stats</span></button>
-        <button class="bar-icon-btn" onclick="toggleLogModal()" id="log-icon-btn" title="Game History / Log">📜 <span id="log-btn-text">Log</span></button>
-        <button class="bar-icon-btn" onclick="openSettingsModal()" id="settings-icon-btn" title="Game Settings & Simulation" style="font-weight:700; color:var(--gold-bright); border-color:rgba(229,193,88,0.45); background:rgba(0,0,0,0.5);">⚙️ <span id="settings-btn-text">Settings</span></button>
-        <button class="bar-icon-btn" id="sound-btn" onclick="toggleAudio()" title="Toggle Sound">🔊</button>
-        <button class="bar-icon-btn" onclick="exitToMainMenu()" id="exit-icon-btn" title="Leave Match & Return to Menu">🚪 <span id="exit-btn-text">Exit</span></button>
-        <button class="bar-icon-btn" onclick="openShareModal()" id="share-icon-btn" title="Share Room Invite" style="display:none;">🔗 Invite</button>
-        <button class="bar-icon-btn" onclick="openHandoverModal()" id="handover-icon-btn" title="Hand Over Seat via QR Code" style="display:none; color:var(--gold-bright); font-weight:800; border-color:rgba(229,193,88,0.5);">📲 Handover</button>
+        <button type="button" class="bar-icon-btn" onclick="openStatsModal()" id="stats-icon-btn" title="Career Stats & Elo" style="font-weight:700;">🏆 <span id="stats-btn-text">Stats</span></button>
+        <button type="button" class="bar-icon-btn" onclick="toggleLogModal()" id="log-icon-btn" title="Game History / Log">📜 <span id="log-btn-text">Log</span></button>
+        <button type="button" class="bar-icon-btn" onclick="openSettingsModal()" id="settings-icon-btn" title="Game Settings & Simulation" style="font-weight:700; color:var(--gold-bright); border-color:rgba(229,193,88,0.45); background:rgba(0,0,0,0.5);">⚙️ <span id="settings-btn-text">Settings</span></button>
+        <button type="button" class="bar-icon-btn" id="sound-btn" onclick="toggleAudio()" title="Toggle Sound" aria-label="Toggle sound">🔊</button>
+        <button type="button" class="bar-icon-btn" onclick="exitToMainMenu()" id="exit-icon-btn" title="Leave Match & Return to Menu">🚪 <span id="exit-btn-text">Exit</span></button>
+        <button type="button" class="bar-icon-btn" onclick="openShareModal()" id="share-icon-btn" title="Share Room Invite" style="display:none;">🔗 Invite</button>
+        <button type="button" class="bar-icon-btn" onclick="openHandoverModal()" id="handover-icon-btn" title="Hand Over Seat via QR Code" style="display:none; color:var(--gold-bright); font-weight:800; border-color:rgba(229,193,88,0.5);">📲 Handover</button>
     </div>
 </div>
 
@@ -56,7 +56,7 @@
             <div style="font-family:'Cinzel',serif; font-size:1.15rem; font-weight:900; color:var(--gold-bright); display:flex; align-items:center; gap:8px;">
                 <span>⚙️</span> <span id="settings-modal-title">Game Settings</span>
             </div>
-            <button class="log-modal-close" onclick="closeSettingsModal()" style="background:none; border:none; color:#94a3b8; font-size:1.2rem; cursor:pointer;">✕</button>
+            <button type="button" class="log-modal-close" onclick="closeSettingsModal()" style="background:none; border:none; color:#94a3b8; font-size:1.2rem; cursor:pointer;" aria-label="Close settings">✕</button>
         </div>
 
         <div style="display:flex; flex-direction:column; gap:12px;">
@@ -67,9 +67,9 @@
                     <span id="settings-diff-pill" style="font-size:0.65rem; font-weight:800; padding:1px 7px; border-radius:8px; background:rgba(234,179,8,0.18); border:1px solid #eab308; color:#fde047;">Medium</span>
                 </div>
                 <div style="display:flex; gap:6px;">
-                    <button class="setting-opt-btn" id="s-diff-easy" onclick="setDifficultyUI('easy')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Easy</button>
-                    <button class="setting-opt-btn active" id="s-diff-medium" onclick="setDifficultyUI('medium')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">Medium</button>
-                    <button class="setting-opt-btn" id="s-diff-hard" onclick="setDifficultyUI('hard')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Hard</button>
+                    <button type="button" class="setting-opt-btn" id="s-diff-easy" onclick="setDifficultyUI('easy')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Easy</button>
+                    <button type="button" class="setting-opt-btn active" id="s-diff-medium" onclick="setDifficultyUI('medium')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">Medium</button>
+                    <button type="button" class="setting-opt-btn" id="s-diff-hard" onclick="setDifficultyUI('hard')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Hard</button>
                 </div>
             </div>
 
@@ -80,8 +80,8 @@
                     <span id="settings-orient-pill" style="font-size:0.65rem; font-weight:800; padding:1px 7px; border-radius:8px; background:rgba(56,189,248,0.18); border:1px solid #38bdf8; color:#7dd3fc;">1st-Person</span>
                 </div>
                 <div style="display:flex; gap:6px;">
-                    <button class="setting-opt-btn active" id="s-orient-first" onclick="setOrientationUI('FIRST_PERSON')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">1st-Person (You at Bottom)</button>
-                    <button class="setting-opt-btn" id="s-orient-compass" onclick="setOrientationUI('COMPASS')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Compass (Fixed)</button>
+                    <button type="button" class="setting-opt-btn active" id="s-orient-first" onclick="setOrientationUI('FIRST_PERSON')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">1st-Person (You at Bottom)</button>
+                    <button type="button" class="setting-opt-btn" id="s-orient-compass" onclick="setOrientationUI('COMPASS')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Compass (Fixed)</button>
                 </div>
             </div>
 
@@ -92,11 +92,11 @@
                     <span id="settings-speed-pill" style="font-size:0.65rem; font-weight:800; padding:1px 7px; border-radius:8px; background:rgba(16,185,129,0.18); border:1px solid #10b981; color:#6ee7b7;">1x</span>
                 </div>
                 <div style="display:flex; gap:5px;">
-                    <button class="setting-opt-btn" id="s-spd-05" onclick="setSpeedUI(0.5)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">0.5x</button>
-                    <button class="setting-opt-btn" id="s-spd-075" onclick="setSpeedUI(0.75)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">0.75x</button>
-                    <button class="setting-opt-btn active" id="s-spd-1" onclick="setSpeedUI(1.0)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">1x</button>
-                    <button class="setting-opt-btn" id="s-spd-15" onclick="setSpeedUI(1.5)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">1.5x</button>
-                    <button class="setting-opt-btn" id="s-spd-2" onclick="setSpeedUI(2.0)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">2x</button>
+                    <button type="button" class="setting-opt-btn" id="s-spd-05" onclick="setSpeedUI(0.5)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">0.5x</button>
+                    <button type="button" class="setting-opt-btn" id="s-spd-075" onclick="setSpeedUI(0.75)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">0.75x</button>
+                    <button type="button" class="setting-opt-btn active" id="s-spd-1" onclick="setSpeedUI(1.0)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">1x</button>
+                    <button type="button" class="setting-opt-btn" id="s-spd-15" onclick="setSpeedUI(1.5)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">1.5x</button>
+                    <button type="button" class="setting-opt-btn" id="s-spd-2" onclick="setSpeedUI(2.0)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">2x</button>
                 </div>
             </div>
 
@@ -107,8 +107,8 @@
                     <span id="settings-timer-pill" style="font-size:0.65rem; font-weight:800; padding:1px 7px; border-radius:8px; background:rgba(16,185,129,0.18); border:1px solid #10b981; color:#6ee7b7;">Visible</span>
                 </div>
                 <div style="display:flex; gap:6px;">
-                    <button class="setting-opt-btn active" id="s-timer-show" onclick="setTimerVisibilityUI(true)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">Show Timer</button>
-                    <button class="setting-opt-btn" id="s-timer-hide" onclick="setTimerVisibilityUI(false)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Hide Timer</button>
+                    <button type="button" class="setting-opt-btn active" id="s-timer-show" onclick="setTimerVisibilityUI(true)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">Show Timer</button>
+                    <button type="button" class="setting-opt-btn" id="s-timer-hide" onclick="setTimerVisibilityUI(false)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Hide Timer</button>
                 </div>
             </div>
 
@@ -123,19 +123,19 @@
 
             <!-- Language & Extra Tools -->
             <div style="display:flex; gap:8px;">
-                <button class="menu-btn" onclick="toggleLanguage(); syncSettingsModalUI();" style="flex:1; padding:7px 10px; font-size:0.74rem; justify-content:center;">
+                <button type="button" class="menu-btn" onclick="toggleLanguage(); syncSettingsModalUI();" style="flex:1; padding:7px 10px; font-size:0.74rem; justify-content:center;">
                     <span id="settings-lang-btn-text">🌐 हिन्दी / English</span>
                 </button>
-                <button class="menu-btn" onclick="ui.toggleTrackerDrawer(); closeSettingsModal();" style="flex:1; padding:7px 10px; font-size:0.74rem; justify-content:center;">
+                <button type="button" class="menu-btn" onclick="ui.toggleTrackerDrawer(); closeSettingsModal();" style="flex:1; padding:7px 10px; font-size:0.74rem; justify-content:center;">
                     <span>🃏 Card Tracker</span>
                 </button>
-                <button class="menu-btn" onclick="toggleFullscreen()" style="padding:7px 12px; font-size:0.78rem; justify-content:center;" title="Fullscreen">
+                <button type="button" class="menu-btn" onclick="toggleFullscreen()" style="padding:7px 12px; font-size:0.78rem; justify-content:center;" title="Fullscreen" aria-label="Toggle fullscreen">
                     <span>⛶</span>
                 </button>
             </div>
         </div>
 
-        <button class="menu-btn primary-gold" style="width:100%; justify-content:center; margin-top:14px; padding:9px;" onclick="closeSettingsModal()">
+        <button type="button" class="menu-btn primary-gold" style="width:100%; justify-content:center; margin-top:14px; padding:9px;" onclick="closeSettingsModal()">
             Done
         </button>
     </div>
@@ -148,11 +148,11 @@
         <div class="modal-sub">Scan on phone or share room code:</div>
         <div class="room-badge-large" id="share-room-code-badge">ROOM</div>
         <div id="qrcode-container"></div>
-        <input type="text" id="share-link-input" class="share-link-input" readonly>
-        <button class="menu-btn primary-gold" style="justify-content:center; margin-top:8px;" onclick="copyInviteLink()">
+        <input type="text" id="share-link-input" class="share-link-input" readonly aria-label="Room invite link">
+        <button type="button" class="menu-btn primary-gold" style="justify-content:center; margin-top:8px;" onclick="copyInviteLink()">
             📋 Copy Invite Link
         </button>
-        <button class="modal-pass-btn" style="margin-top:8px;" onclick="closeShareModal()">
+        <button type="button" class="modal-pass-btn" style="margin-top:8px;" onclick="closeShareModal()">
             Close
         </button>
     </div>
@@ -165,17 +165,17 @@
         <div class="modal-sub">Pass your cards and seat to a friend next to you:</div>
         <div class="room-badge-large" id="handover-seat-badge">SEAT</div>
         <div id="handover-qrcode-container" style="background:#fff; padding:10px; border-radius:12px; display:inline-block; margin:8px auto; box-shadow:0 6px 20px rgba(0,0,0,0.6);"></div>
-        <input type="text" id="handover-link-input" class="share-link-input" readonly>
+        <input type="text" id="handover-link-input" class="share-link-input" readonly aria-label="Seat handover link">
         <div style="display:flex; gap:8px; margin-top:8px;">
-            <button class="menu-btn primary-gold" style="flex:1; justify-content:center; font-size:0.75rem;" onclick="copyHandoverLink()">
+            <button type="button" class="menu-btn primary-gold" style="flex:1; justify-content:center; font-size:0.75rem;" onclick="copyHandoverLink()">
                 📋 Copy Link
             </button>
-            <button class="menu-btn" style="flex:1; justify-content:center; font-size:0.75rem; background:#334155; color:#fff;" onclick="leaveSeatToAI()">
+            <button type="button" class="menu-btn" style="flex:1; justify-content:center; font-size:0.75rem; background:#334155; color:#fff;" onclick="leaveSeatToAI()">
                 🤖 Leave & Auto-Sub
             </button>
         </div>
         <div id="handover-status-msg" style="font-size:0.75rem; color:#bae6fd; margin-top:8px; display:none; background:rgba(30,41,59,0.8); padding:6px 10px; border-radius:8px; border:1px solid #38bdf8;"></div>
-        <button class="modal-pass-btn" style="margin-top:10px; width:100%;" onclick="closeHandoverModal()">
+        <button type="button" class="modal-pass-btn" style="margin-top:10px; width:100%;" onclick="closeHandoverModal()">
             Keep Playing (Cancel)
         </button>
     </div>
@@ -188,8 +188,8 @@
         <h3>Seat Takeover</h3>
         <p id="takeover-confirm-text" class="custom-partner-sub"></p>
         <div style="display:flex; gap:10px; margin-top:14px;">
-            <button class="menu-btn primary-gold" id="takeover-confirm-btn" style="flex:1; justify-content:center;">🎮 Take Over Seat</button>
-            <button class="modal-pass-btn" onclick="cancelTakeoverPrompt()" style="flex:1; justify-content:center;">Cancel</button>
+            <button type="button" class="menu-btn primary-gold" id="takeover-confirm-btn" style="flex:1; justify-content:center;">🎮 Take Over Seat</button>
+            <button type="button" class="modal-pass-btn" onclick="cancelTakeoverPrompt()" style="flex:1; justify-content:center;">Cancel</button>
         </div>
     </div>
 </div>
@@ -197,8 +197,8 @@
 <!-- ==================== START & LOBBY SCREEN ==================== -->
 <div id="start-screen">
     <div class="lang-selector-bar">
-        <button class="lang-pill active" id="lang-pill-en" onclick="setLanguage('en')">English</button>
-        <button class="lang-pill" id="lang-pill-hi" onclick="setLanguage('hi')">हिन्दी</button>
+        <button type="button" class="lang-pill active" id="lang-pill-en" onclick="setLanguage('en')">English</button>
+        <button type="button" class="lang-pill" id="lang-pill-hi" onclick="setLanguage('hi')">हिन्दी</button>
     </div>
     <div class="brand-logo">28</div>
     <h1 id="start-logo-title">TWENTY-EIGHT</h1>
@@ -214,15 +214,15 @@
             </div>
         </div>
         <div style="display:flex; gap:6px; margin-top:8px;">
-            <button class="menu-btn primary-gold" style="flex:1; justify-content:center; padding:6px 12px; font-size:0.75rem;" onclick="reconnectSavedSession()">⚡ Reconnect & Reclaim Seat</button>
-            <button class="modal-pass-btn" style="padding:6px 10px; font-size:0.72rem;" onclick="dismissSavedSession()">✕ Dismiss</button>
+            <button type="button" class="menu-btn primary-gold" style="flex:1; justify-content:center; padding:6px 12px; font-size:0.75rem;" onclick="reconnectSavedSession()">⚡ Reconnect & Reclaim Seat</button>
+            <button type="button" class="modal-pass-btn" style="padding:6px 10px; font-size:0.72rem;" onclick="dismissSavedSession()">✕ Dismiss</button>
         </div>
     </div>
 
     <div class="player-config-box">
         <div>
             <div class="config-label" id="cfg-nick-label">Your Nickname</div>
-            <input type="text" id="player-name-input" class="config-input" placeholder="Player 1" value="Player 1">
+            <input type="text" id="player-name-input" class="config-input" placeholder="Player 1" value="Player 1" aria-label="Your nickname">
         </div>
         <div style="margin-top:2px;">
             <div class="config-label" id="cfg-diff-label">AI Difficulty</div>
@@ -246,19 +246,19 @@
     <div class="menu-grid" id="menu-sections">
         <div class="menu-card">
             <h3 id="menu-online-title">🌐 Online Multiplayer</h3>
-            <button class="menu-btn primary-gold" onclick="joinNetworkGame('FULL', 'HOST')">
+            <button type="button" class="menu-btn primary-gold" onclick="joinNetworkGame('FULL', 'HOST')">
                 <span id="btn-host-title">👑 Create & Host Room</span>
                 <span class="btn-sub" id="btn-host-sub">Starts as SOUTH (Host)</span>
             </button>
-            <button class="menu-btn secondary-btn" id="btn-join-toggle" onclick="toggleJoinRoomInput()">
+            <button type="button" class="menu-btn secondary-btn" id="btn-join-toggle" onclick="toggleJoinRoomInput()">
                 <span id="btn-join-title">⚡ Join Existing Room</span>
                 <span class="btn-sub" id="btn-join-sub">Connect to Host</span>
             </button>
             <div id="join-room-container" style="display:none; flex-direction:column; gap:8px; margin-top:8px; background:rgba(0,0,0,0.5); border:1px solid rgba(56,189,248,0.45); border-radius:12px; padding:12px; width:100%; box-sizing:border-box;">
                 <div class="config-label" id="cfg-room-label" style="font-size:0.68rem; color:#bae6fd;">Enter 6-Letter Room Code</div>
                 <div style="display:flex; gap:8px; align-items:center; width:100%; box-sizing:border-box;">
-                    <input type="text" id="room-code-input" class="config-input" placeholder="e.g. ROYAL28" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase; flex:1 1 0%; min-width:0; width:100%; height:44px; padding:8px 12px; font-weight:800; letter-spacing:2px; font-size:0.95rem; box-sizing:border-box;">
-                    <button class="menu-btn primary-gold" style="width:auto; flex:0 0 auto; height:44px; margin:0; padding:0 20px; font-size:0.82rem; white-space:nowrap; justify-content:center; box-sizing:border-box;" onclick="joinNetworkGame('FULL', 'CLIENT')">
+                    <input type="text" id="room-code-input" class="config-input" placeholder="e.g. ROYAL28" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase; flex:1 1 0%; min-width:0; width:100%; height:44px; padding:8px 12px; font-weight:800; letter-spacing:2px; font-size:0.95rem; box-sizing:border-box;" aria-label="6-letter room code">
+                    <button type="button" class="menu-btn primary-gold" style="width:auto; flex:0 0 auto; height:44px; margin:0; padding:0 20px; font-size:0.82rem; white-space:nowrap; justify-content:center; box-sizing:border-box;" onclick="joinNetworkGame('FULL', 'CLIENT')">
                         Connect ➔
                     </button>
                 </div>
@@ -267,7 +267,7 @@
 
         <div class="menu-card">
             <h3 id="menu-offline-title">🤖 Offline Practice</h3>
-            <button class="menu-btn" onclick="startSinglePlayer()">
+            <button type="button" class="menu-btn" onclick="startSinglePlayer()">
                 <span id="btn-ai-title">Single Player vs AI</span>
                 <span class="btn-sub" id="btn-ai-sub">Instant Offline Match</span>
             </button>
@@ -275,10 +275,10 @@
 
         <div class="menu-card">
             <h3 id="menu-career-title">🏆 Player Profile & Apps</h3>
-            <button class="menu-btn" style="justify-content:center; gap:8px;" onclick="openStatsModal()">
+            <button type="button" class="menu-btn" style="justify-content:center; gap:8px;" onclick="openStatsModal()">
                 <span>🏆 View Career Stats & Elo Rating</span>
             </button>
-            <button class="menu-btn" id="pwa-install-btn" style="display:none; justify-content:center; gap:8px;" onclick="installPWA()">
+            <button type="button" class="menu-btn" id="pwa-install-btn" style="display:none; justify-content:center; gap:8px;" onclick="installPWA()">
                 <span>📲 Install 28 to Home Screen</span>
             </button>
         </div>
@@ -286,11 +286,11 @@
 
     <div id="lobby-status">Connecting to Royal Room...</div>
     <div id="host-controls">
-        <button class="menu-btn start-match-btn" id="btn-start-match" onclick="hostStartGame()">🏁 START MATCH (FILL EMPTY WITH AI)</button>
-        <button class="menu-btn" style="justify-content:center; font-size:0.78rem; opacity:0.85;" id="btn-view-invite" onclick="openShareModal()">🔗 View Invite Link & QR Code</button>
+        <button type="button" class="menu-btn start-match-btn" id="btn-start-match" onclick="hostStartGame()">🏁 START MATCH (FILL EMPTY WITH AI)</button>
+        <button type="button" class="menu-btn" style="justify-content:center; font-size:0.78rem; opacity:0.85;" id="btn-view-invite" onclick="openShareModal()">🔗 View Invite Link & QR Code</button>
         <div style="display:flex; gap:8px; width:100%;">
-            <button class="menu-btn" style="flex:1; justify-content:center; font-size:0.78rem; opacity:0.85;" id="btn-back-menu" onclick="backToMainMenu()">← Back to Menu</button>
-            <button class="menu-btn" style="flex:1; justify-content:center; font-size:0.78rem; opacity:0.8;" id="btn-reset-lobby" onclick="resetServerLobby()">🔄 Reset Lobby</button>
+            <button type="button" class="menu-btn" style="flex:1; justify-content:center; font-size:0.78rem; opacity:0.85;" id="btn-back-menu" onclick="backToMainMenu()">← Back to Menu</button>
+            <button type="button" class="menu-btn" style="flex:1; justify-content:center; font-size:0.78rem; opacity:0.8;" id="btn-reset-lobby" onclick="resetServerLobby()">🔄 Reset Lobby</button>
         </div>
     </div>
 </div>
@@ -367,9 +367,9 @@
 <div id="bottom-action-row" class="bottom-action-row">
     <div id="your-turn-banner"><span>✨ YOUR TURN — Follow Suit</span></div>
     <div class="action-btn-container" id="action-btn-container">
-        <button id="reveal-btn" class="act-btn" onclick="ui.onAskRevealClick()">🔓 Reveal Trump</button>
-        <button id="pair-btn" class="act-btn" onclick="ui.onDeclarePairClick()">👑 Declare K-Q Pair</button>
-        <button id="reshuffle-btn" class="act-btn" onclick="ui.onReshuffleClick()">🔄 0 Pts Reshuffle</button>
+        <button type="button" id="reveal-btn" class="act-btn" onclick="ui.onAskRevealClick()">🔓 Reveal Trump</button>
+        <button type="button" id="pair-btn" class="act-btn" onclick="ui.onDeclarePairClick()">👑 Declare K-Q Pair</button>
+        <button type="button" id="reshuffle-btn" class="act-btn" onclick="ui.onReshuffleClick()">🔄 0 Pts Reshuffle</button>
     </div>
 </div>
 
@@ -377,7 +377,7 @@
     <div class="log-modal-box">
         <div class="log-modal-header">
             <h3 id="log-modal-title">📜 Game Log & History</h3>
-            <button class="log-modal-close" onclick="toggleLogModal()">✕</button>
+            <button type="button" class="log-modal-close" onclick="toggleLogModal()" aria-label="Close game log">✕</button>
         </div>
         <div id="log-drawer"></div>
     </div>
@@ -391,9 +391,9 @@
     </div>
     <div id="modal-bid-history-row" class="modal-bid-history-row"></div>
     <div class="hand-eval-pill" id="bid-hand-eval">Your 4-Card Points: 0 pts</div>
-    <button id="modal-reshuffle-btn" class="modal-reshuffle-btn" style="display:none;" onclick="ui.onReshuffleClick()">🔄 Reshuffle Deck (0 Pts Hand)</button>
+    <button type="button" id="modal-reshuffle-btn" class="modal-reshuffle-btn" style="display:none;" onclick="ui.onReshuffleClick()">🔄 Reshuffle Deck (0 Pts Hand)</button>
     <div id="bid-options" class="bid-options-grid"></div>
-    <button class="modal-pass-btn" id="modal-pass-btn" onclick="ui.onBidSubmit('Pass')">Pass Turn</button>
+    <button type="button" class="modal-pass-btn" id="modal-pass-btn" onclick="ui.onBidSubmit('Pass')">Pass Turn</button>
 </div>
 
 <div id="trump-modal" class="modal">
@@ -409,7 +409,7 @@
         🎯 Target: 16 pts
     </div>
     <p id="bid-won-desc" style="font-size:clamp(0.75rem, 1.5vh, 0.85rem); color:#e2e8f0; margin:4px 0 12px 0;">Setting Secret Trump...</p>
-    <button id="bid-won-ok-btn" class="menu-btn primary-gold" style="justify-content:center; padding:6px 20px; margin:0 auto; font-size:0.8rem;" onclick="ui.dismissBidWonModal()">OK</button>
+    <button type="button" id="bid-won-ok-btn" class="menu-btn primary-gold" style="justify-content:center; padding:6px 20px; margin:0 auto; font-size:0.8rem;" onclick="ui.dismissBidWonModal()">OK</button>
 </div>
 
 <!-- ==================== CAREER STATS & ELO MODAL ==================== -->
@@ -419,7 +419,7 @@
             <div style="font-family:'Cinzel',serif; font-size:1.15rem; color:var(--gold-bright); font-weight:900; display:flex; align-items:center; gap:6px;">
                 <span>🏆</span> <span id="stats-modal-title">Career Player Profile</span>
             </div>
-            <button class="log-modal-close" onclick="closeStatsModal()">✕</button>
+            <button type="button" class="log-modal-close" onclick="closeStatsModal()" aria-label="Close stats">✕</button>
         </div>
         
         <div style="background:linear-gradient(135deg, rgba(229,193,88,0.18), rgba(0,0,0,0.5)); border:1px solid rgba(229,193,88,0.45); border-radius:12px; padding:12px; margin-bottom:14px; text-align:center;">
@@ -451,7 +451,7 @@
             </div>
         </div>
 
-        <button class="menu-btn primary-gold" style="justify-content:center;" onclick="closeStatsModal()">Close Profile</button>
+        <button type="button" class="menu-btn primary-gold" style="justify-content:center;" onclick="closeStatsModal()">Close Profile</button>
     </div>
 </div>
 
@@ -460,7 +460,7 @@
     <h2 id="end-title" style="font-size:clamp(1.15rem, 2.5vh, 1.45rem); margin-bottom:6px;">YOU & YOUR PARTNER WON!</h2>
     <div id="end-badge" style="display:inline-block; padding:4px 14px; border-radius:20px; font-weight:800; font-size:clamp(0.8rem, 1.8vh, 0.95rem); margin-bottom:8px;"></div>
     <div id="end-text" style="font-size:clamp(0.78rem, 1.6vh, 0.88rem); line-height:1.45; color:#e2e8f0; margin:8px 0 14px 0;"></div>
-    <button id="toggle-tactical-card-btn" class="trc-toggle-btn" onclick="ui.toggleTacticalReportCard()">
+    <button type="button" id="toggle-tactical-card-btn" class="trc-toggle-btn" onclick="ui.toggleTacticalReportCard()">
         <span id="trc-toggle-label">🧠 View AI Tactical Analysis</span>
         <span id="trc-toggle-arrow">▾</span>
     </button>
@@ -525,12 +525,12 @@
         <div id="end-coach-text" style="display:none;"></div>
         <div id="end-coach-verdict-badge" style="display:none;"></div>
     </div>
-    <button id="next-round-btn" class="menu-btn primary-gold" style="justify-content:center; margin:0 auto;" onclick="ui.startNewRound()">Deal Next Round</button>
+    <button type="button" id="next-round-btn" class="menu-btn primary-gold" style="justify-content:center; margin:0 auto;" onclick="ui.startNewRound()">Deal Next Round</button>
 </div>
 
 <div id="afk-resume-banner" onclick="ui.resumeManualControl()">
     <span>🤖 Auto-Sub Active (Taking turns while away)</span>
-    <button class="resume-btn" style="background:var(--gold-bright); color:#000; border:none; border-radius:12px; font-weight:800; padding:4px 12px; cursor:pointer; font-size:0.75rem; margin-left:6px; box-shadow:0 2px 8px rgba(0,0,0,0.4);">👋 I'm Back!</button>
+    <button type="button" class="resume-btn" style="background:var(--gold-bright); color:#000; border:none; border-radius:12px; font-weight:800; padding:4px 12px; cursor:pointer; font-size:0.75rem; margin-left:6px; box-shadow:0 2px 8px rgba(0,0,0,0.4);">👋 I'm Back!</button>
 </div>
 <!-- ==================== PARTNER CHANGE SELECTION MODAL ==================== -->
 <div id="partner-change-modal" class="custom-partner-modal" style="display:none;">
@@ -538,7 +538,7 @@
         <h3>🤝 Change Partner</h3>
         <p class="custom-partner-sub">Select who you want to pair up with. An invite will be sent to them to accept or reject:</p>
         <div id="partner-candidates-list" class="partner-candidates-list"></div>
-        <button class="modal-pass-btn" style="margin-top:8px; width:100%;" onclick="closePartnerChangeModal()">Keep Current Partner</button>
+        <button type="button" class="modal-pass-btn" style="margin-top:8px; width:100%;" onclick="closePartnerChangeModal()">Keep Current Partner</button>
     </div>
 </div>
 
@@ -549,8 +549,8 @@
         <h3>Partner Request!</h3>
         <p id="partner-request-incoming-text" class="custom-partner-sub"></p>
         <div style="display:flex; gap:10px; margin-top:14px;">
-            <button class="menu-btn primary-gold" id="partner-accept-btn" style="flex:1; justify-content:center;">✅ Accept</button>
-            <button class="modal-pass-btn" id="partner-decline-btn" style="flex:1; justify-content:center;">❌ Decline</button>
+            <button type="button" class="menu-btn primary-gold" id="partner-accept-btn" style="flex:1; justify-content:center;">✅ Accept</button>
+            <button type="button" class="modal-pass-btn" id="partner-decline-btn" style="flex:1; justify-content:center;">❌ Decline</button>
         </div>
     </div>
 </div>
@@ -562,9 +562,9 @@
         <h3>Request Declined</h3>
         <p id="partner-rejected-text" class="custom-partner-sub"></p>
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:14px;">
-            <button class="menu-btn primary-gold" id="partner-retry-btn" style="justify-content:center;">🔁 Ask Again</button>
-            <button class="menu-btn" id="partner-ask-other-btn" style="justify-content:center; background:#1e293b; color:#fff; border:1px solid rgba(255,255,255,0.2);">🔄 Ask Someone Else</button>
-            <button class="modal-pass-btn" onclick="closePartnerRejectedModal()" style="justify-content:center;">👍 Continue with Current Partner</button>
+            <button type="button" class="menu-btn primary-gold" id="partner-retry-btn" style="justify-content:center;">🔁 Ask Again</button>
+            <button type="button" class="menu-btn" id="partner-ask-other-btn" style="justify-content:center; background:#1e293b; color:#fff; border:1px solid rgba(255,255,255,0.2);">🔄 Ask Someone Else</button>
+            <button type="button" class="modal-pass-btn" onclick="closePartnerRejectedModal()" style="justify-content:center;">👍 Continue with Current Partner</button>
         </div>
     </div>
 </div>
@@ -608,12 +608,12 @@
         var game = null;
         var ui = null;
     </script>
-    <script type="module" src="src/main.js?v=4.0.9"></script>
+    <script type="module" src="src/main.js?v=4.1.0"></script>
 <!-- ==================== HONOR TRACKER DRAWER ==================== -->
 <div id="tracker-drawer">
     <div class="tracker-header">
         <div class="tracker-title">🃏 <span id="tracker-drawer-title">CARDS PLAYED & REMAINING</span></div>
-        <button class="tracker-close-btn" onclick="ui.toggleTrackerDrawer()">✕</button>
+        <button type="button" class="tracker-close-btn" onclick="ui.toggleTrackerDrawer()" aria-label="Close card tracker">✕</button>
     </div>
     <div class="tracker-summary-bar">
         <div>

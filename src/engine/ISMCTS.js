@@ -6,10 +6,11 @@ import { TwentyEightDDS, DDS_SUITS } from '../dds/TwentyEightDDS.js';
 
 export class ISMCTS {
     static selectBestPlay(params) {
+        if (!params || !Array.isArray(params.hand) || params.hand.length === 0) return 0;
         const {
             hand,
             validIndices,
-            trickCards,
+            trickCards = [],
             leadSuit,
             trumpSuit,
             trumpRevealed,
@@ -28,14 +29,18 @@ export class ISMCTS {
             difficulty = 'medium'
         } = params;
 
-        if (!validIndices || validIndices.length === 0) return 0;
-        if (validIndices.length === 1) return validIndices[0];
+        const safeTrick = Array.isArray(trickCards) ? trickCards.filter(tc => tc && tc.card) : [];
+        const cleanValid = Array.isArray(validIndices)
+            ? validIndices.filter(i => typeof i === 'number' && i >= 0 && i < hand.length && hand[i])
+            : [];
+        if (cleanValid.length === 0) return 0;
+        if (cleanValid.length === 1) return cleanValid[0];
 
         const myTeam = (playerIdx === 0 || playerIdx === 2) ? 1 : 2;
         const contractorTeam = (highestBidder === 0 || highestBidder === 2) ? 1 : 2;
         const isContractorSide = (myTeam === contractorTeam);
         const partnerSeat = (playerIdx + 2) % 4;
-        const seatInTrick = (trickCards || []).length;
+        const seatInTrick = safeTrick.length;
 
         const myTeamPts = (myTeam === 1) ? t1Points : t2Points;
         const oppTeamPts = (myTeam === 1) ? t2Points : t1Points;
@@ -83,102 +88,117 @@ export class ISMCTS {
         const P = {};
 
         let rawPriorSum = 0;
-        for (let idx of validIndices) {
+        for (let idx of cleanValid) {
             N[idx] = 0;
             W[idx] = 0;
             const c = hand[idx];
             const rawCardKey = `${c.rank}${c.suit}`;
-            const basePrior = (movePriors && typeof movePriors[rawCardKey] === 'number')
+            const rawPrior = (movePriors && typeof movePriors[rawCardKey] === 'number' && Number.isFinite(movePriors[rawCardKey]))
                 ? movePriors[rawCardKey]
                 : (c.power + c.value * 2);
-            P[idx] = Math.max(0.05, basePrior);
+            P[idx] = Math.max(0.05, Number.isFinite(rawPrior) ? rawPrior : 0.05);
             rawPriorSum += P[idx];
         }
-        for (let idx of validIndices) P[idx] /= (rawPriorSum || 1);
+        for (let idx of cleanValid) P[idx] /= (rawPriorSum || 1);
 
         const handCounts = [8, 8, 8, 8];
         const currentTricks = Math.floor(((inference?.playedCards || []).length) / 4);
         for (let i = 0; i < 4; i++) {
-            handCounts[i] = Math.max(0, 8 - currentTricks - (trickCards.some(tc => tc.player === i) ? 1 : 0));
+            handCounts[i] = Math.max(0, 8 - currentTricks - (safeTrick.some(tc => tc.player === i) ? 1 : 0));
         }
         handCounts[playerIdx] = hand.length;
 
+        const nowFn = (typeof performance !== 'undefined' && performance.now) ? () => performance.now() : () => Date.now();
+
         // Upgrade 1: Hybrid Search - Exact Double Dummy Solver for Endgame (<= 5 cards) with difficulty throttling & time budget
-        if (hand.length <= 5 && hand.length > 1 && difficulty !== 'easy') {
+        if (hand.length <= 5 && hand.length > 1 && difficulty !== 'easy' && inference) {
             try {
                 const moveScores = {};
-                for (let idx of validIndices) moveScores[idx] = 0;
+                const moveCounts = {};
+                for (let idx of cleanValid) {
+                    moveScores[idx] = 0;
+                    moveCounts[idx] = 0;
+                }
                 const numWorlds = (difficulty === 'hard') ? 10 : 6;
                 const budgetMs = (difficulty === 'hard') ? 40 : 25;
-                const nowFn = (typeof performance !== 'undefined' && performance.now) ? () => performance.now() : () => Date.now();
                 const ddsDeadline = nowFn() + budgetMs;
 
-                for (let w = 0; w < numWorlds; w++) {
-                    if (w > 0 && nowFn() >= ddsDeadline) break;
-                    const sampledTrump = trumpRevealed ? trumpSuit : (inference ? inference.sampleSecretTrump(trumpPriors) : (trumpSuit || '♠'));
+                for (let wIdx = 0; wIdx < numWorlds; wIdx++) {
+                    if (wIdx > 0 && nowFn() >= ddsDeadline) break;
+                    const sampledTrump = trumpRevealed ? trumpSuit : inference.sampleSecretTrump(trumpPriors);
                     const sTrumpIdx = DDS_SUITS.indexOf(sampledTrump);
-                    const simHands = inference
-                        ? inference.sampleHypotheticalWorld(playerIdx, hand, handCounts)
-                        : [[...hand], [...hand], [...hand], [...hand]];
+                    if (sTrumpIdx < 0) continue;
+                    const simHands = inference.sampleHypotheticalWorld(playerIdx, hand, handCounts);
 
-                    const candidateCardObjs = validIndices.map(i => hand[i]);
+                    const candidateCardObjs = cleanValid.map(i => hand[i]);
                     const equities = TwentyEightDDS.evaluateMoveEquities(
                         simHands,
                         playerIdx,
-                        trickCards,
+                        safeTrick,
                         sTrumpIdx,
-                        trumpRevealed,
+                        Boolean(trumpRevealed),
                         candidateCardObjs,
                         { exactThreshold: 16, rolloutSamples: 16 }
                     );
 
-                    for (let idx of validIndices) {
+                    for (let idx of cleanValid) {
                         const cKey = `${hand[idx].rank}${hand[idx].suit}`;
-                        const eq = (equities[cKey] !== undefined) ? equities[cKey] : 0;
-                        const myTeamVal = (myTeam === 1) ? eq : (28 - eq);
-                        moveScores[idx] += myTeamVal;
+                        const rawEq = equities ? equities[cKey] : undefined;
+                        if (typeof rawEq === 'number' && Number.isFinite(rawEq)) {
+                            const myTeamVal = (myTeam === 1) ? rawEq : (28 - rawEq);
+                            moveScores[idx] += myTeamVal;
+                            moveCounts[idx] += 1;
+                        }
                     }
                 }
 
-                let bestIdx = validIndices[0];
+                let bestIdx = cleanValid[0];
                 let bestScore = -Infinity;
-                for (let idx of validIndices) {
-                    if (moveScores[idx] > bestScore) {
-                        bestScore = moveScores[idx];
-                        bestIdx = idx;
+                let hasValidScore = false;
+                for (let idx of cleanValid) {
+                    if (moveCounts[idx] > 0) {
+                        const avg = moveScores[idx] / moveCounts[idx];
+                        if (Number.isFinite(avg) && avg > bestScore) {
+                            bestScore = avg;
+                            bestIdx = idx;
+                            hasValidScore = true;
+                        }
                     }
                 }
-                return bestIdx;
+                if (hasValidScore) return bestIdx;
             } catch (err) {
                 console.warn("Endgame DDS fallback to PUCT:", err);
             }
         }
 
-        // PUCT Selection Loop for Early Game (Tricks 1-3)
-        for (let r = 0; r < numRollouts; r++) {
+        // PUCT Selection Loop for Early Game (Tricks 1-3) with wall-clock budget guard
+        const safeRollouts = Math.max(1, Number.isFinite(numRollouts) ? Math.floor(numRollouts) : 40);
+        const puctDeadline = nowFn() + 35;
+        for (let r = 0; r < safeRollouts; r++) {
+            if (r > 0 && nowFn() >= puctDeadline) break;
             const totalN = Object.values(N).reduce((a, b) => a + b, 0);
-            let selectedIdx = validIndices[0];
+            let selectedIdx = cleanValid[0];
             let bestPUCT = -Infinity;
 
-            for (let idx of validIndices) {
+            for (let idx of cleanValid) {
                 const q = (N[idx] > 0) ? (W[idx] / N[idx]) : 0.0;
                 const exploration = c_puct * P[idx] * (Math.sqrt(totalN) / (1 + N[idx]));
                 const puctScore = q + exploration;
-                if (puctScore > bestPUCT) {
+                if (Number.isFinite(puctScore) && puctScore > bestPUCT) {
                     bestPUCT = puctScore;
                     selectedIdx = idx;
                 }
             }
 
             const card = hand[selectedIdx];
-            const simTrick = [...trickCards, { card, player: playerIdx }];
+            const simTrick = [...safeTrick, { card, player: playerIdx }];
             const activeTrump = trumpSuit || (inference ? inference.sampleSecretTrump(trumpPriors) : '♠');
             const trickWinner = ISMCTS.evaluateWinner(simTrick, leadSuit || card.suit, activeTrump, trumpRevealed);
             const isTrickOver = (simTrick.length === 4);
             const trickPts = simTrick.reduce((sum, tc) => sum + (tc.card.value || 0), 0);
-            const isWinnerUs = (trickWinner.player === playerIdx || trickWinner.player === partnerSeat);
-            const isWinnerPartner = (trickWinner.player === partnerSeat);
-            const isWinnerMe = (trickWinner.player === playerIdx);
+            const isWinnerUs = trickWinner && (trickWinner.player === playerIdx || trickWinner.player === partnerSeat);
+            const isWinnerPartner = trickWinner && (trickWinner.player === partnerSeat);
+            const isWinnerMe = trickWinner && (trickWinner.player === playerIdx);
 
             // Normalized feature vector phi in [-1, 1]
             let phi_immediate = isWinnerUs ? (trickPts / 4.0) : -(trickPts / 4.0);
@@ -203,8 +223,8 @@ export class ISMCTS {
                 else if (card.rank === '9') phi_control = -0.5;
                 else if (card.rank === '7' || card.rank === '8') phi_control = 0.3;
             } else if (seatInTrick === 1) {
-                const leadPlay = trickCards[0];
-                if (leadPlay.card.rank === '7' || leadPlay.card.rank === '8') {
+                const leadPlay = safeTrick[0];
+                if (leadPlay && leadPlay.card && (leadPlay.card.rank === '7' || leadPlay.card.rank === '8')) {
                     if (card.rank === '9' || card.rank === 'A') {
                         phi_control = -0.7 * (1.0 + thetaBait);
                     } else {
@@ -212,7 +232,7 @@ export class ISMCTS {
                     }
                 }
             } else if (seatInTrick === 2) {
-                if (trickCards[0].player === partnerSeat && card.power >= 6) phi_control = 0.6;
+                if (safeTrick[0] && safeTrick[0].player === partnerSeat && card.power >= 6) phi_control = 0.6;
             } else if (seatInTrick === 3) {
                 if (!isWinnerPartner && isWinnerMe) phi_control = 0.5 - (card.power * 0.05);
             }
@@ -254,13 +274,15 @@ export class ISMCTS {
             else if (personality === 'striker' && isWinnerMe && trickPts >= 2) U += 0.4;
             else if (personality === 'saboteur' && defendingNeeded <= 3 && isWinnerMe && trickPts >= 2) U += 0.6;
 
+            if (!Number.isFinite(U)) U = 0;
+
             N[selectedIdx] += 1;
             W[selectedIdx] += U;
         }
 
-        let bestIdx = validIndices[0];
+        let bestIdx = cleanValid[0];
         let maxVisits = -1;
-        for (let idx of validIndices) {
+        for (let idx of cleanValid) {
             if (N[idx] > maxVisits) {
                 maxVisits = N[idx];
                 bestIdx = idx;
@@ -271,8 +293,10 @@ export class ISMCTS {
 
     static evaluateWinner(trickCards, leadSuit, trumpSuit, trumpRevealed) {
         if (!trickCards || trickCards.length === 0) return null;
-        let winner = trickCards[0];
+        let winner = trickCards.find(tc => tc && tc.card) || null;
+        if (!winner) return null;
         for (let tc of trickCards) {
+            if (!tc || !tc.card) continue;
             let isCurrentTrump = trumpRevealed && trumpSuit && (tc.card.suit === trumpSuit);
             let isWinnerTrump = trumpRevealed && trumpSuit && (winner.card.suit === trumpSuit);
             if (isCurrentTrump && !isWinnerTrump) {

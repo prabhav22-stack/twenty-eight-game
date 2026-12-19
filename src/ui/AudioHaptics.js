@@ -28,16 +28,33 @@ function triggerHaptic(type) {
 
 
 function getAudioContext() {
-    if (!audioCtx) {
+    if (audioCtx && audioCtx.state === 'closed') {
+        audioCtx = null;
+        noiseBuffer = null;
+    }
+    if (!audioCtx && typeof window !== 'undefined') {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         if (AudioContextClass) {
-            audioCtx = new AudioContextClass();
+            try {
+                audioCtx = new AudioContextClass();
+            } catch (e) {
+                audioCtx = null;
+            }
         }
     }
     if (audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume().catch(() => {});
     }
     return audioCtx;
+}
+
+function _cleanupNodesOnEnd(source, ...nodes) {
+    source.onended = () => {
+        try { source.disconnect(); } catch (e) {}
+        for (let i = 0; i < nodes.length; i++) {
+            try { nodes[i].disconnect(); } catch (e) {}
+        }
+    };
 }
 
 const _unlockEvents = ['click', 'touchstart', 'touchend', 'keydown'];
@@ -77,7 +94,7 @@ function getNoiseBuffer(ctx) {
 function playSound(type) {
     if (!soundEnabled) return;
     const ctx = getAudioContext();
-    if (!ctx) return;
+    if (!ctx || ctx.state === 'closed') return;
     try {
         const now = ctx.currentTime;
         if (type === 'rustle') {
@@ -95,6 +112,7 @@ function playSound(type) {
             noise.connect(filter);
             filter.connect(noiseGain);
             noiseGain.connect(ctx.destination);
+            _cleanupNodesOnEnd(noise, filter, noiseGain);
             noise.start(now);
             noise.stop(now + 0.045);
         } else if (type === 'deal') {
@@ -115,6 +133,7 @@ function playSound(type) {
             noise.connect(filter);
             filter.connect(noiseGain);
             noiseGain.connect(ctx.destination);
+            _cleanupNodesOnEnd(noise, filter, noiseGain);
             noise.start(now);
             noise.stop(now + 0.06);
 
@@ -128,6 +147,7 @@ function playSound(type) {
             oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
             osc.connect(oscGain);
             oscGain.connect(ctx.destination);
+            _cleanupNodesOnEnd(osc, oscGain);
             osc.start(now);
             osc.stop(now + 0.04);
         } else if (type === 'shuffle') {
@@ -151,6 +171,7 @@ function playSound(type) {
                 noise.connect(filter);
                 filter.connect(gain);
                 gain.connect(ctx.destination);
+                _cleanupNodesOnEnd(noise, filter, gain);
                 noise.start(noteTime);
                 noise.stop(noteTime + 0.03);
             }
@@ -167,6 +188,7 @@ function playSound(type) {
             slapNoise.connect(highpass);
             highpass.connect(slapGain);
             slapGain.connect(ctx.destination);
+            _cleanupNodesOnEnd(slapNoise, highpass, slapGain);
             slapNoise.start(slapTime);
             slapNoise.stop(slapTime + 0.04);
         } else if (type === 'play') {
@@ -185,6 +207,7 @@ function playSound(type) {
             noise.connect(highpass);
             highpass.connect(snapGain);
             snapGain.connect(ctx.destination);
+            _cleanupNodesOnEnd(noise, highpass, snapGain);
             noise.start(now);
             noise.stop(now + 0.03);
 
@@ -205,6 +228,7 @@ function playSound(type) {
             osc.connect(lowpass);
             lowpass.connect(thumpGain);
             thumpGain.connect(ctx.destination);
+            _cleanupNodesOnEnd(osc, lowpass, thumpGain);
             osc.start(now);
             osc.stop(now + 0.08);
         } else if (type === 'reveal') {
@@ -229,6 +253,7 @@ function playSound(type) {
                 osc.connect(filter);
                 filter.connect(gain);
                 gain.connect(ctx.destination);
+                _cleanupNodesOnEnd(osc, filter, gain);
                 osc.start(noteTime);
                 osc.stop(noteTime + 0.68);
             });
@@ -243,6 +268,7 @@ function playSound(type) {
             bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
             bass.connect(bassGain);
             bassGain.connect(ctx.destination);
+            _cleanupNodesOnEnd(bass, bassGain);
             bass.start(now);
             bass.stop(now + 0.4);
         } else if (type === 'trick') {
@@ -263,6 +289,7 @@ function playSound(type) {
                 noise.connect(filter);
                 filter.connect(gain);
                 gain.connect(ctx.destination);
+                _cleanupNodesOnEnd(noise, filter, gain);
                 noise.start(now + delay);
                 noise.stop(now + delay + 0.045);
             });
@@ -279,6 +306,7 @@ function playSound(type) {
                 gain.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.35);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
+                _cleanupNodesOnEnd(osc, gain);
                 osc.start(noteTime);
                 osc.stop(noteTime + 0.36);
             });
@@ -293,6 +321,7 @@ function playSound(type) {
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
             osc.connect(gain);
             gain.connect(ctx.destination);
+            _cleanupNodesOnEnd(osc, gain);
             osc.start(now);
             osc.stop(now + 0.045);
         } else if (type === 'tick') {
@@ -306,6 +335,7 @@ function playSound(type) {
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
             osc.connect(gain);
             gain.connect(ctx.destination);
+            _cleanupNodesOnEnd(osc, gain);
             osc.start(now);
             osc.stop(now + 0.03);
         } else if (type === 'tick_urgent') {
@@ -319,6 +349,7 @@ function playSound(type) {
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
             osc.connect(gain);
             gain.connect(ctx.destination);
+            _cleanupNodesOnEnd(osc, gain);
             osc.start(now);
             osc.stop(now + 0.04);
         } else if (type === 'pass') {
@@ -332,6 +363,7 @@ function playSound(type) {
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
             osc.connect(gain);
             gain.connect(ctx.destination);
+            _cleanupNodesOnEnd(osc, gain);
             osc.start(now);
             osc.stop(now + 0.05);
         } else if (type === 'trump_select') {
@@ -346,6 +378,7 @@ function playSound(type) {
                 gain.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.32);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
+                _cleanupNodesOnEnd(osc, gain);
                 osc.start(noteTime);
                 osc.stop(noteTime + 0.34);
             });
@@ -361,6 +394,7 @@ function playSound(type) {
                 gain.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.45);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
+                _cleanupNodesOnEnd(osc, gain);
                 osc.start(noteTime);
                 osc.stop(noteTime + 0.48);
             });
@@ -376,6 +410,7 @@ function playSound(type) {
                 gain.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.55);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
+                _cleanupNodesOnEnd(osc, gain);
                 osc.start(noteTime);
                 osc.stop(noteTime + 0.58);
             });
@@ -391,6 +426,7 @@ function playSound(type) {
                 gain.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.5);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
+                _cleanupNodesOnEnd(osc, gain);
                 osc.start(noteTime);
                 osc.stop(noteTime + 0.52);
             });
@@ -405,8 +441,10 @@ function toggleAudio() {
             localStorage.setItem('twenty_eight_sound_enabled', soundEnabled ? 'true' : 'false');
         }
     } catch (e) {}
-    const btn = document.getElementById('sound-btn');
-    if (btn) btn.innerText = soundEnabled ? '🔊' : '🔇';
+    if (typeof document !== 'undefined') {
+        const btn = document.getElementById('sound-btn');
+        if (btn) btn.innerText = soundEnabled ? '🔊' : '🔇';
+    }
 }
 
 

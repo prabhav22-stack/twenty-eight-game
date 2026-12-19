@@ -17,28 +17,55 @@ function getCareerStats() {
         pairsDeclared: 0
     };
     try {
+        if (typeof localStorage === 'undefined') return defaultStats;
         let saved = localStorage.getItem('twenty_eight_career_stats');
-        if (saved) return Object.assign(defaultStats, JSON.parse(saved));
+        if (saved) {
+            let parsed = JSON.parse(saved);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                const toNonNegInt = (v, fallback = 0) => {
+                    const n = Number(v);
+                    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback;
+                };
+                const rawElo = Number(parsed.elo);
+                return {
+                    elo: Number.isFinite(rawElo) ? Math.max(800, Math.round(rawElo)) : defaultStats.elo,
+                    gamesPlayed: toNonNegInt(parsed.gamesPlayed),
+                    gamesWon: toNonNegInt(parsed.gamesWon),
+                    contractsAttempted: toNonNegInt(parsed.contractsAttempted),
+                    contractsMade: toNonNegInt(parsed.contractsMade),
+                    highestBidWon: toNonNegInt(parsed.highestBidWon),
+                    totalTrickPoints: toNonNegInt(parsed.totalTrickPoints),
+                    currentStreak: toNonNegInt(parsed.currentStreak),
+                    bestStreak: toNonNegInt(parsed.bestStreak),
+                    pairsDeclared: toNonNegInt(parsed.pairsDeclared)
+                };
+            }
+        }
     } catch(e) {}
     return defaultStats;
 }
 
 function saveCareerStats(stats) {
     try {
-        localStorage.setItem('twenty_eight_career_stats', JSON.stringify(stats));
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('twenty_eight_career_stats', JSON.stringify(stats));
+        }
     } catch(e) {}
 }
 
 function getEloRankTitle(elo) {
-    if (elo < 1100) return 'Apprentice ♠';
-    if (elo < 1300) return 'Club Challenger ♣';
-    if (elo < 1500) return 'Diamond Tactician ♦';
-    if (elo < 1700) return 'Heart Master ♥';
+    const safeElo = Number.isFinite(Number(elo)) ? Number(elo) : 1200;
+    if (safeElo < 1100) return 'Apprentice ♠';
+    if (safeElo < 1300) return 'Club Challenger ♣';
+    if (safeElo < 1500) return 'Diamond Tactician ♦';
+    if (safeElo < 1700) return 'Heart Master ♥';
     return 'Grandmaster of 28 👑';
 }
 
 function recordMatchInCareer(isWin, humanBidder, bidWon, currentBid, trickPtsScored, diffLevel) {
     let s = getCareerStats();
+    const safeBid = Number.isFinite(Number(currentBid)) ? Number(currentBid) : 0;
+    const safePts = Number.isFinite(Number(trickPtsScored)) ? Math.max(0, Math.round(Number(trickPtsScored))) : 0;
     s.gamesPlayed++;
     if (isWin) {
         s.gamesWon++;
@@ -52,16 +79,17 @@ function recordMatchInCareer(isWin, humanBidder, bidWon, currentBid, trickPtsSco
         s.contractsAttempted++;
         if (bidWon) {
             s.contractsMade++;
-            if (currentBid > s.highestBidWon) s.highestBidWon = currentBid;
+            if (safeBid > s.highestBidWon) s.highestBidWon = safeBid;
         }
     }
 
-    s.totalTrickPoints += trickPtsScored;
+    s.totalTrickPoints += safePts;
 
     // Dynamic Elo Rating update
     let kFactor = diffLevel === 'hard' ? 24 : (diffLevel === 'medium' ? 16 : 10);
     let eloDelta = isWin ? kFactor : -Math.round(kFactor * 0.75);
-    s.elo = Math.max(800, s.elo + eloDelta);
+    const baseElo = Number.isFinite(s.elo) ? s.elo : 1200;
+    s.elo = Math.max(800, baseElo + eloDelta);
 
     saveCareerStats(s);
 }
@@ -73,27 +101,33 @@ function recordPairDeclaredInCareer() {
 }
 
 function openStatsModal() {
+    if (typeof document === 'undefined') return;
     let s = getCareerStats();
     let modal = document.getElementById('stats-modal');
     if (!modal) return;
+    const setText = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.innerText = val;
+    };
     
-    document.getElementById('stats-elo-num').innerText = s.elo;
-    document.getElementById('stats-rank-title').innerText = getEloRankTitle(s.elo);
-    document.getElementById('stats-matches-won').innerText = `${s.gamesWon} / ${s.gamesPlayed}`;
+    setText('stats-elo-num', s.elo);
+    setText('stats-rank-title', getEloRankTitle(s.elo));
+    setText('stats-matches-won', `${s.gamesWon} / ${s.gamesPlayed}`);
     let winRate = s.gamesPlayed > 0 ? Math.round((s.gamesWon / s.gamesPlayed) * 100) : 0;
-    document.getElementById('stats-win-rate').innerText = `Win Rate: ${winRate}%`;
-    document.getElementById('stats-current-streak').innerText = `${s.currentStreak} 🔥`;
-    document.getElementById('stats-best-streak').innerText = `Best: ${s.bestStreak}`;
-    document.getElementById('stats-contracts-made').innerText = `${s.contractsMade} / ${s.contractsAttempted}`;
+    setText('stats-win-rate', `Win Rate: ${winRate}%`);
+    setText('stats-current-streak', `${s.currentStreak} 🔥`);
+    setText('stats-best-streak', `Best: ${s.bestStreak}`);
+    setText('stats-contracts-made', `${s.contractsMade} / ${s.contractsAttempted}`);
     let cRate = s.contractsAttempted > 0 ? Math.round((s.contractsMade / s.contractsAttempted) * 100) : 0;
-    document.getElementById('stats-contracts-rate').innerText = `Success: ${cRate}%`;
-    document.getElementById('stats-total-pts').innerText = s.totalTrickPoints;
-    document.getElementById('stats-pairs-declared').innerText = `K-Q Pairs: ${s.pairsDeclared}`;
+    setText('stats-contracts-rate', `Success: ${cRate}%`);
+    setText('stats-total-pts', s.totalTrickPoints);
+    setText('stats-pairs-declared', `K-Q Pairs: ${s.pairsDeclared}`);
     
     modal.style.display = 'flex';
 }
 
 function closeStatsModal() {
+    if (typeof document === 'undefined') return;
     let modal = document.getElementById('stats-modal');
     if (modal) modal.style.display = 'none';
 }
