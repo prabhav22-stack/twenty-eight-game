@@ -159,30 +159,27 @@ export class InferenceMatrix {
         }
         simHands[mySeat] = [...safeHand];
         const others = [0, 1, 2, 3].filter(s => s !== mySeat);
-        const unassigned = [];
-
-        for (let card of unseen) {
-            const cands = others.filter(s => {
-                const cap = Math.max(0, Number.isFinite(safeCounts[s]) ? safeCounts[s] : 0);
-                return simHands[s].length < cap && this.voidInSuit[s] && !this.voidInSuit[s][card.suit];
-            });
-            if (cands.length > 0) {
-                const chosen = cands[Math.floor(Math.random() * cands.length)];
-                simHands[chosen].push(card);
-            } else {
-                unassigned.push(card);
-            }
+        // Randomized bipartite matching. Reassign earlier cards along an
+        // augmenting path instead of silently violating a demonstrated void.
+        const slots = others.flatMap(seat => Array(safeCounts[seat]).fill(seat));
+        for (let i = slots.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [slots[i], slots[j]] = [slots[j], slots[i]];
         }
-        for (let card of unassigned) {
-            const openSeats = others.filter(s => {
-                const cap = Math.max(0, Number.isFinite(safeCounts[s]) ? safeCounts[s] : 0);
-                return simHands[s].length < cap;
-            });
-            if (openSeats.length > 0) {
-                const chosen = openSeats[Math.floor(Math.random() * openSeats.length)];
-                simHands[chosen].push(card);
+        const dealt = [];
+        const place = (card, visited) => {
+            for (let i = 0; i < slots.length; i++) {
+                if (visited[i] || this.voidInSuit[slots[i]][card.suit]) continue;
+                visited[i] = true;
+                if (!dealt[i] || place(dealt[i], visited)) {
+                    dealt[i] = card;
+                    return true;
+                }
             }
-        }
+            return false;
+        };
+        if (slots.length !== unseen.length || !unseen.every(c => place(c, []))) return null;
+        dealt.forEach((card, i) => simHands[slots[i]].push(card));
         return simHands;
     }
 }

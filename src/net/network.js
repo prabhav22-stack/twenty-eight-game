@@ -680,6 +680,17 @@ function broadcastNetMessage(msgObj) {
 }
 
 function joinNetworkGame(selectedMode, forceRole = null) {
+    const roomInput = document.getElementById('room-code-input');
+    if (forceRole === 'CLIENT' && !roomInput.value.trim()) {
+        roomInput.setCustomValidity(currentLang === 'hi' ? 'कमरे का कोड डालें' : 'Enter a room code');
+        roomInput.reportValidity();
+        roomInput.oninput = () => roomInput.setCustomValidity('');
+        return;
+    }
+    if (typeof Peer === 'undefined') {
+        alert(currentLang === 'hi' ? 'ऑनलाइन खेल के लिए इंटरनेट से जुड़ें।' : 'Multiplayer is unavailable. Check your connection and reload.');
+        return;
+    }
     gameMode = 'multi'; viewMode = (typeof window !== 'undefined' && window.viewMode === 'BOARD') ? 'BOARD' : 'FULL';
 
     const nameEl = document.getElementById('player-name-input');
@@ -1453,7 +1464,7 @@ function handleIncomingNetworkMessage(sourceConn, data) {
 }
 
 // Client active sync watchdog: Checks if client is out of sync or hasn't received state
-setInterval(() => {
+if (typeof window !== 'undefined') setInterval(() => {
     if (typeof ui === 'undefined' || !ui || typeof game === 'undefined' || !game) return;
     const isMulti = (typeof gameMode !== 'undefined' ? gameMode : (typeof window !== 'undefined' ? window.gameMode : 'ai')) === 'multi';
     const hostFlag = (typeof isHost !== 'undefined' ? isHost : (typeof window !== 'undefined' ? window.isHost : true));
@@ -1564,7 +1575,7 @@ function hostStartGame() {
         if (startScreen) startScreen.style.display = 'none';
         ui.updatePlayerNames();
         ui.renderLog("🎮 Match Started!");
-        ui.renderLog("🧠 <b>AI Intelligence:</b> OpenRouter (Nemotron 3.5 Super VL) Active");
+        ui.renderLog(window.cloudBots ? 'Online bot advice enabled' : 'Local bots · ' + window.currentDifficulty);
         game.startRound(); ui.gameLoop();
     } else if (isHost) {
         broadcastNetMessage({ type: 'START_GAME', humanSeats: humanSeats, playerNames: playerCustomNames, speedMultiplier: (typeof window !== 'undefined' && window.GAME_SPEED_MULTIPLIER) || 1.0, hostSeat: hostSeat });

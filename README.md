@@ -1,8 +1,8 @@
 # 🃏 Twenty-Eight (28) — Royal Casino Multiplayer Edition
 
-A modern, high-performance web and mobile implementation of the classic South Asian trick-taking card game **Twenty-Eight (28)**, featuring real-time peer-to-peer multiplayer, intelligent humanlike Python AI bots, authentic rules, and bilingual localization (English & Hindi).
+A modern, high-performance web and mobile implementation of the classic South Asian trick-taking card game **Twenty-Eight (28)**, featuring real-time peer-to-peer multiplayer, local partnership bots, authentic rules, and bilingual localization (English & Hindi).
 
-Powered by **WebRTC DataChannels (PeerJS)**, **Vercel Serverless Python Backend**, and procedural **Web Audio API** sound synthesis, this game connects up to 4 players worldwide with sub-50ms latency, zero port forwarding, and seamless cross-device play.
+Powered by **WebRTC DataChannels (PeerJS)**, **Vercel Serverless Python Backend**, and procedural **Web Audio API** sound synthesis, this game connects up to 4 players worldwide through room codes and invite links.
 
 ![Deployment](https://img.shields.io/badge/Deploy-Vercel-000000?style=for-the-badge&logo=Vercel)
 ![Multiplayer](https://img.shields.io/badge/Multiplayer-WebRTC%20P2P-38BDF8?style=for-the-badge)
@@ -11,6 +11,18 @@ Powered by **WebRTC DataChannels (PeerJS)**, **Vercel Serverless Python Backend*
 ![Platform](https://img.shields.io/badge/Mobile-Native%20PWA%20Ready-22C55E?style=for-the-badge)
 
 ---
+
+## Royal Casino 4.2
+
+![Royal Casino lobby](docs/royal-casino.png)
+
+Choose **Play vs AI** for an immediate solo game. Local bots sample hidden hands consistent with observed voids, compare legal plays on the same deals and use double-dummy search after trump is revealed with up to four cards left per seat. The search gives extra weight to making or breaking the contract. Hard mode samples more deals and has a larger time budget.
+
+Online bot advice is optional in Settings. It sends the bot hand and game context to the server for bidding, trump and play decisions. The post-round recap is separate and still attempts the server when available.
+
+Use number keys 1–8 for hand positions, R to reveal and B to pass. The auction has a second range for higher bids. The lobby includes the rules in English and Hindi.
+
+Run the engine regression suite with `node --test tests/bots.test.mjs` on Node 22.12+.
 
 ## ✨ Features
 

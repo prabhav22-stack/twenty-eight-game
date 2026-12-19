@@ -504,6 +504,7 @@ function updateDifficultyUI() {
     ['easy', 'medium', 'hard'].forEach(d => {
         const pill = document.getElementById(`diff-pill-${d}`);
         if (pill) {
+            pill.setAttribute('aria-pressed', String(d === currentDifficulty));
             if (d === currentDifficulty) pill.classList.add('active');
             else pill.classList.remove('active');
         }
@@ -572,19 +573,7 @@ function startSinglePlayer() {
     myNickname = (nameInput && nameInput.value ? nameInput.value.trim() : '') || "Player 1";
     playerCustomNames[0] = myNickname;
     updateTopCompassBar();
-    const menuSections = document.getElementById('menu-sections');
-    if (menuSections) menuSections.style.display = 'none';
-    const lobbyStatus = document.getElementById('lobby-status');
-    if (lobbyStatus) {
-        lobbyStatus.innerText = 'Single Player vs 3 Grandmaster Bots Ready.';
-        lobbyStatus.style.display = 'block';
-    }
-    const hostControls = document.getElementById('host-controls');
-    if (hostControls) hostControls.style.display = 'flex';
-    const inviteBtn = document.getElementById('btn-view-invite');
-    if (inviteBtn) inviteBtn.style.display = 'none';
-    const backBtn = document.getElementById('btn-back-menu');
-    if (backBtn) backBtn.style.display = 'inline-flex';
+    window.hostStartGame();
 }
 
 function backToMainMenu() {
@@ -611,6 +600,7 @@ function toggleJoinRoomInput() {
     const box = document.getElementById('join-room-container');
     if (!box) return;
     const isHidden = (box.style.display === 'none');
+    document.getElementById('btn-join-toggle').setAttribute('aria-expanded', String(isHidden));
     box.style.display = isHidden ? 'flex' : 'none';
     if (isHidden) {
         const inp = document.getElementById('room-code-input');

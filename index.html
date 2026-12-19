@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#04140b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,15 +13,15 @@
 <link rel="apple-touch-icon" href="/icon.svg">
 <title>Twenty-Eight (28) - Royal Casino Edition</title>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 <!-- Modern UI Enhancements: Confetti, Lucide Icons, VanillaTilt 3D Sheen -->
-<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.1/vanilla-tilt.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+<script defer src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.1/vanilla-tilt.min.js"></script>
 
-    <link rel="stylesheet" href="src/styles/main.css?v=4.1.0">
+    <link rel="stylesheet" href="src/styles/main.css?v=4.2.0">
 </head>
 <body class="game-shell">
 <!-- ==================== TOP COMPASS BAR ==================== -->
@@ -112,21 +112,13 @@
                 </div>
             </div>
 
-            <!-- AI Engine & Model -->
-            <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                    <div style="font-size:0.75rem; font-weight:800; color:#cbd5e1;">🧠 AI Intelligence</div>
-                    <div style="font-size:0.62rem; color:#94a3b8;">Nemotron AI + ISMCTS + DDS Engine</div>
-                </div>
-                <div style="display:inline-flex; align-items:center; gap:5px; font-size:0.68rem; font-weight:800; color:#86efac; background:rgba(34,197,94,0.18); border:1px solid rgba(74,222,128,0.4); padding:3px 8px; border-radius:12px;"><span style="width:6px; height:6px; border-radius:50%; background:#22c55e;"></span> Active</div>
-            </div>
-
+            <label class="cloud-opt"><input type="checkbox" id="cloud-bots"><span data-hi="ऑनलाइन बॉट सलाह लें (बॉट के पत्ते और खेल का विवरण सर्वर पर भेजता है)">Use online bot advice (sends bot hands and game context to the server)</span></label>
             <!-- Language & Extra Tools -->
             <div style="display:flex; gap:8px;">
                 <button type="button" class="menu-btn" onclick="toggleLanguage(); syncSettingsModalUI();" style="flex:1; padding:7px 10px; font-size:0.74rem; justify-content:center;">
                     <span id="settings-lang-btn-text">🌐 हिन्दी / English</span>
                 </button>
-                <button type="button" class="menu-btn" onclick="ui.toggleTrackerDrawer(); closeSettingsModal();" style="flex:1; padding:7px 10px; font-size:0.74rem; justify-content:center;">
+                <button type="button" id="open-tracker" class="menu-btn" onclick="ui.toggleTrackerDrawer(); closeSettingsModal();" style="flex:1; padding:7px 10px; font-size:0.74rem; justify-content:center;">
                     <span>🃏 Card Tracker</span>
                 </button>
                 <button type="button" class="menu-btn" onclick="toggleFullscreen()" style="padding:7px 12px; font-size:0.78rem; justify-content:center;" title="Fullscreen" aria-label="Toggle fullscreen">
@@ -196,14 +188,38 @@
 
 <!-- ==================== START & LOBBY SCREEN ==================== -->
 <div id="start-screen">
+    <header class="club-nav">
+        <strong><svg viewBox="0 0 40 34" width="34" fill="currentColor" aria-hidden="true"><path d="M2 7L12 15L20 3L28 15L38 7L33 26H7ZM8 29H32V32H8Z"/><circle cx="2" cy="5" r="2"/><circle cx="38" cy="5" r="2"/><circle cx="20" cy="2" r="2"/></svg> Royal Casino</strong>
+        <button onclick="document.getElementById('rules').showModal()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3q-1 .4-1 2m0 2v1"/></svg><span data-hi="कैसे खेलें">How to play</span></button>
+        <button onclick="openStatsModal()"><svg viewBox="0 0 24 24"><path d="M7 3h10v5q0 6-5 7-5-1-5-7zM7 5H3q0 7 5 7m9-7h4q0 7-5 7m-4 3v5m-5 0h10"/></svg><span data-hi="आँकड़े">Career</span></button>
+        <button onclick="openSettingsModal()" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg></button>
     <div class="lang-selector-bar">
         <button type="button" class="lang-pill active" id="lang-pill-en" onclick="setLanguage('en')">English</button>
         <button type="button" class="lang-pill" id="lang-pill-hi" onclick="setLanguage('hi')">हिन्दी</button>
     </div>
-    <div class="brand-logo">28</div>
-    <h1 id="start-logo-title">TWENTY-EIGHT</h1>
-    <div class="subtitle" id="net-ip-subtitle">Royal Casino Multiplayer Edition</div>
-
+    </header>
+    <main class="club-stage">
+      <section class="showpiece">
+        <div class="royal-fan" aria-hidden="true">
+          <div class="face jack"><b>J<small>♣</small></b><i>♣</i></div>
+          <div class="face nine"><b>9<small>♥</small></b><i>♥ ♥<br>♥ ♥<br>♥ ♥</i></div>
+          <div class="face ace"><b>A<small>♠</small></b>
+            <svg viewBox="0 0 160 200">
+              <defs><linearGradient id="foil" x2="1" y2="1"><stop stop-color="#996022"/><stop offset=".4" stop-color="#ffe59c"/><stop offset="1" stop-color="#ae7729"/></linearGradient>
+                <path id="spade" d="M80 22C66 49 12 76 12 116C12 154 57 165 75 133Q73 163 53 171H107Q87 163 85 133C103 165 148 154 148 116C148 76 94 49 80 22Z"/>
+                <path id="scroll" fill="none" d="M78 61Q73 71 51 88C7 122 56 157 65 127C71 106 40 108 49 124Q54 130 58 121M73 79Q40 104 35 116M80 131V52M32 132Q13 110 54 78"/>
+              </defs>
+              <use href="#spade" fill="#102224" stroke="url(#foil)" stroke-width="3"/>
+              <g stroke="url(#foil)" stroke-width="2"><use href="#scroll"/><use href="#scroll" transform="translate(160 0) scale(-1 1)"/></g>
+              <path fill="url(#foil)" d="M58 90L72 98L80 84L88 98L102 90L96 109H64ZM65 112H95V116H65ZM80 9l4 6-4 6-4-6zm0 169 4 6-4 6-4-6z"/>
+            </svg><b>A<small>♠</small></b>
+          </div>
+          <div class="chip-stack"><i></i><i></i><i></i><i></i></div><div class="chip-stack red-stack"><i></i><i></i></div>
+        </div>
+        <h1 id="start-logo-title">Twenty-Eight</h1>
+        <div id="net-ip-subtitle">4 players · 2 teams · 28 points</div>
+      </section>
+      <section class="club-panel">
     <!-- Active Session Reconnect Banner -->
     <div id="reconnect-banner" class="reconnect-prompt-box" style="display:none; max-width:420px; width:92%; margin:0 auto 12px auto; background:radial-gradient(circle at 50% 0%, #1e3a8a 0%, #0f172a 100%); border:1.5px solid #38bdf8; border-radius:12px; padding:10px 14px; box-shadow:0 4px 16px rgba(56, 189, 248, 0.3); text-align:left;">
         <div style="display:flex; align-items:center; gap:8px;">
@@ -219,10 +235,12 @@
         </div>
     </div>
 
+    <div class="menu-grid" id="menu-sections">
+        <h2 data-hi="खेल शुरू करें">Take a seat</h2>
     <div class="player-config-box">
         <div>
-            <div class="config-label" id="cfg-nick-label">Your Nickname</div>
-            <input type="text" id="player-name-input" class="config-input" placeholder="Player 1" value="Player 1" aria-label="Your nickname">
+            <div class="config-label" id="cfg-nick-label">Your nickname</div>
+            <input type="text" id="player-name-input" class="config-input" placeholder="Player 1" maxlength="20" autocomplete="nickname" aria-label="Your nickname">
         </div>
         <div style="margin-top:2px;">
             <div class="config-label" id="cfg-diff-label">AI Difficulty</div>
@@ -243,47 +261,23 @@
         </div>
     </div>
 
-    <div class="menu-grid" id="menu-sections">
-        <div class="menu-card">
-            <h3 id="menu-online-title">🌐 Online Multiplayer</h3>
-            <button type="button" class="menu-btn primary-gold" onclick="joinNetworkGame('FULL', 'HOST')">
-                <span id="btn-host-title">👑 Create & Host Room</span>
-                <span class="btn-sub" id="btn-host-sub">Starts as SOUTH (Host)</span>
-            </button>
-            <button type="button" class="menu-btn secondary-btn" id="btn-join-toggle" onclick="toggleJoinRoomInput()">
-                <span id="btn-join-title">⚡ Join Existing Room</span>
-                <span class="btn-sub" id="btn-join-sub">Connect to Host</span>
-            </button>
+        <button type="button" class="menu-btn solo" onclick="startSinglePlayer()"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3L21 12L6 21Z"/></svg><span id="btn-ai-title">Play vs AI</span></button>
+        <div class="divider" data-hi="दोस्तों के साथ">Play with friends</div>
+        <div class="friend-row">
+            <button type="button" class="menu-btn" onclick="joinNetworkGame('FULL', 'HOST')"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg><span id="btn-host-title">Host room</span></button>
+            <button type="button" class="menu-btn" id="btn-join-toggle" aria-controls="join-room-container" aria-expanded="false" onclick="toggleJoinRoomInput()"><svg viewBox="0 0 24 24"><path d="M12 4h8v16h-8m-9-8h12m-5-5 5 5-5 5"/></svg><span id="btn-join-title">Join room</span></button>
+        </div>
             <div id="join-room-container" style="display:none; flex-direction:column; gap:8px; margin-top:8px; background:rgba(0,0,0,0.5); border:1px solid rgba(56,189,248,0.45); border-radius:12px; padding:12px; width:100%; box-sizing:border-box;">
                 <div class="config-label" id="cfg-room-label" style="font-size:0.68rem; color:#bae6fd;">Enter 6-Letter Room Code</div>
                 <div style="display:flex; gap:8px; align-items:center; width:100%; box-sizing:border-box;">
-                    <input type="text" id="room-code-input" class="config-input" placeholder="e.g. ROYAL28" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase; flex:1 1 0%; min-width:0; width:100%; height:44px; padding:8px 12px; font-weight:800; letter-spacing:2px; font-size:0.95rem; box-sizing:border-box;" aria-label="6-letter room code">
+                    <input type="text" id="room-code-input" class="config-input" placeholder="ABCDEF" maxlength="12" onkeydown="if(event.key==='Enter') this.nextElementSibling.click()" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase; flex:1 1 0%; min-width:0; width:100%; height:44px; padding:8px 12px; font-weight:800; letter-spacing:2px; font-size:0.95rem; box-sizing:border-box;" aria-label="6-letter room code">
                     <button type="button" class="menu-btn primary-gold" style="width:auto; flex:0 0 auto; height:44px; margin:0; padding:0 20px; font-size:0.82rem; white-space:nowrap; justify-content:center; box-sizing:border-box;" onclick="joinNetworkGame('FULL', 'CLIENT')">
                         Connect ➔
                     </button>
                 </div>
             </div>
-        </div>
-
-        <div class="menu-card">
-            <h3 id="menu-offline-title">🤖 Offline Practice</h3>
-            <button type="button" class="menu-btn" onclick="startSinglePlayer()">
-                <span id="btn-ai-title">Single Player vs AI</span>
-                <span class="btn-sub" id="btn-ai-sub">Instant Offline Match</span>
-            </button>
-        </div>
-
-        <div class="menu-card">
-            <h3 id="menu-career-title">🏆 Player Profile & Apps</h3>
-            <button type="button" class="menu-btn" style="justify-content:center; gap:8px;" onclick="openStatsModal()">
-                <span>🏆 View Career Stats & Elo Rating</span>
-            </button>
-            <button type="button" class="menu-btn" id="pwa-install-btn" style="display:none; justify-content:center; gap:8px;" onclick="installPWA()">
-                <span>📲 Install 28 to Home Screen</span>
-            </button>
-        </div>
     </div>
-
+    <button type="button" id="pwa-install-btn" style="display:none" onclick="installPWA()" data-hi="ऐप इंस्टॉल करें">Install game</button>
     <div id="lobby-status">Connecting to Royal Room...</div>
     <div id="host-controls">
         <button type="button" class="menu-btn start-match-btn" id="btn-start-match" onclick="hostStartGame()">🏁 START MATCH (FILL EMPTY WITH AI)</button>
@@ -293,6 +287,18 @@
             <button type="button" class="menu-btn" style="flex:1; justify-content:center; font-size:0.78rem; opacity:0.8;" id="btn-reset-lobby" onclick="resetServerLobby()">🔄 Reset Lobby</button>
         </div>
     </div>
+      </section>
+    </main>
+    <dialog id="rules" class="club-panel">
+      <form method="dialog"><button aria-label="Close">×</button></form>
+      <h2 data-hi="कैसे खेलें">How to play</h2>
+      <p data-hi="सामने वाला आपका साथी है। पहले चार पत्ते देखकर 16 से 28 की बोली लगाएँ या पास करें। सबसे ऊँची बोली वाला गुप्त तुरुप चुनता है।">Your partner sits opposite you. Bid 16–28 points on your first four cards or pass. The highest bidder chooses a secret trump suit.</p>
+      <p data-hi="चार और पत्ते मिलने पर आठ चालें खेलें। पहले पत्ते का रंग चलना ज़रूरी है। वह रंग न हो तो तुरुप खोल सकते हैं। खोलने पर तुरुप हो तो वही चलें।">After four more cards, play eight tricks. Follow the led suit if you can. If you can’t, you may reveal trump and must then play a trump if you have one.</p>
+      <p data-hi="खुला तुरुप बाकी रंगों को हराता है। वरना पहले रंग का सबसे बड़ा पत्ता जीतता है और अगली चाल चलता है।">The highest revealed trump wins, otherwise the highest card of the led suit wins. The winner leads next.</p>
+      <strong>J › 9 › A › 10 › K › Q › 8 › 7</strong>
+      <p data-hi="गुलाम 3 अंक, नौ 2, इक्का और दस 1-1। बाकी शून्य। बोली लगाने वाली टीम को बोली जितने अंक चाहिए।">Jacks score 3, nines 2, aces and tens 1 each. Other cards score 0. The bidding team must reach its target.</p>
+      <p data-hi="एक चाल जीतने और तुरुप खुलने के बाद तुरुप का राजा और रानी दिखाकर लक्ष्य 4 अंक बदलें (16–28)।">After your team wins a trick and trump is revealed, declare a trump K–Q to lower your own target or raise your opponents’ by 4, within 16–28.</p>
+    </dialog>
 </div>
 
 <!-- ==================== TOP SCORE & CONTRACT HUD ==================== -->
@@ -356,16 +362,16 @@
     <div id="player-top" class="hand"></div>
     <div id="player-left" class="hand"></div>
     <div id="player-right" class="hand"></div>
-    <div id="recent-trick-dock" onclick="toggleLogModal()" title="Click to view full game log" style="display:none; position:absolute; top:6px; right:max(8px, env(safe-area-inset-right, 0px)); z-index:90; cursor:pointer; background:rgba(0,0,0,0.55); border:1px solid rgba(229,193,88,0.3); border-radius:12px; padding:2px 10px; font-size:0.65rem; color:#cbd5e1; box-shadow:0 2px 8px rgba(0,0,0,0.4); backdrop-filter:blur(4px);">
+    <button type="button" id="recent-trick-dock" onclick="toggleLogModal()" title="Click to view full game log" style="display:none; position:absolute; top:6px; right:max(8px, env(safe-area-inset-right, 0px)); z-index:90; cursor:pointer; background:rgba(0,0,0,0.55); border:1px solid rgba(229,193,88,0.3); border-radius:12px; padding:2px 10px; font-size:0.65rem; color:#cbd5e1; box-shadow:0 2px 8px rgba(0,0,0,0.4); backdrop-filter:blur(4px);">
         <span id="recent-trick-dock-text">📜 Trick History</span>
-    </div>
+    </button>
     <div id="player-bottom" class="hand"></div>
     <div id="center-table"></div>
 </div>
 
 <!-- Bottom Action Row: Turn Status + Reveal Trump Side-by-Side (No Overlap) -->
 <div id="bottom-action-row" class="bottom-action-row">
-    <div id="your-turn-banner"><span>✨ YOUR TURN — Follow Suit</span></div>
+    <div id="your-turn-banner" role="status"><span>✨ YOUR TURN — Follow Suit</span></div>
     <div class="action-btn-container" id="action-btn-container">
         <button type="button" id="reveal-btn" class="act-btn" onclick="ui.onAskRevealClick()">🔓 Reveal Trump</button>
         <button type="button" id="pair-btn" class="act-btn" onclick="ui.onDeclarePairClick()">👑 Declare K-Q Pair</button>
@@ -393,7 +399,10 @@
     <div class="hand-eval-pill" id="bid-hand-eval">Your 4-Card Points: 0 pts</div>
     <button type="button" id="modal-reshuffle-btn" class="modal-reshuffle-btn" style="display:none;" onclick="ui.onReshuffleClick()">🔄 Reshuffle Deck (0 Pts Hand)</button>
     <div id="bid-options" class="bid-options-grid"></div>
-    <button type="button" class="modal-pass-btn" id="modal-pass-btn" onclick="ui.onBidSubmit('Pass')">Pass Turn</button>
+    <div class="bid-actions">
+        <button type="button" class="modal-pass-btn" id="modal-pass-btn" onclick="ui.onBidSubmit('Pass')">Pass Turn</button>
+        <button type="button" class="modal-pass-btn" id="bid-range" hidden></button>
+    </div>
 </div>
 
 <div id="trump-modal" class="modal">
@@ -458,7 +467,6 @@
 <div id="end-modal" class="modal" style="z-index:2200; text-align:center;">
     <div id="end-icon" style="font-size:clamp(2.5rem, 5.5vh, 3.4rem); margin-bottom:4px;">🎉</div>
     <h2 id="end-title" style="font-size:clamp(1.15rem, 2.5vh, 1.45rem); margin-bottom:6px;">YOU & YOUR PARTNER WON!</h2>
-    <div id="end-badge" style="display:inline-block; padding:4px 14px; border-radius:20px; font-weight:800; font-size:clamp(0.8rem, 1.8vh, 0.95rem); margin-bottom:8px;"></div>
     <div id="end-text" style="font-size:clamp(0.78rem, 1.6vh, 0.88rem); line-height:1.45; color:#e2e8f0; margin:8px 0 14px 0;"></div>
     <button type="button" id="toggle-tactical-card-btn" class="trc-toggle-btn" onclick="ui.toggleTacticalReportCard()">
         <span id="trc-toggle-label">🧠 View AI Tactical Analysis</span>
@@ -608,7 +616,7 @@
         var game = null;
         var ui = null;
     </script>
-    <script type="module" src="src/main.js?v=4.1.0"></script>
+    <script type="module" src="src/main.js?v=4.2.0"></script>
 <!-- ==================== HONOR TRACKER DRAWER ==================== -->
 <div id="tracker-drawer">
     <div class="tracker-header">

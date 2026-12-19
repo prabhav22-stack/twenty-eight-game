@@ -354,10 +354,11 @@ export class TwentyEightEngine {
 
 
     async getAIBidAsync() {
+        if (this.highestBidder === (this.currentTurn + 2) % 4) return 'Pass';
         let pIndex = this.currentTurn;
         this.lastBotBehavior = null;
         try {
-            if (typeof BackendAPI !== 'undefined' && BackendAPI && BackendAPI.getBotBrain) {
+            if (globalThis.cloudBots && typeof BackendAPI !== 'undefined' && BackendAPI && BackendAPI.getBotBrain) {
                 let payload = {
                     seat: COMPASS_FULL[pIndex],
                     player_idx: pIndex,
@@ -393,7 +394,7 @@ export class TwentyEightEngine {
         let pIndex = this.highestBidder;
         this.lastBotBehavior = null;
         try {
-            if (typeof BackendAPI !== 'undefined' && BackendAPI && BackendAPI.getBotBrain) {
+            if (globalThis.cloudBots && typeof BackendAPI !== 'undefined' && BackendAPI && BackendAPI.getBotBrain) {
                 let payload = {
                     seat: COMPASS_FULL[pIndex],
                     player_idx: pIndex,
@@ -422,7 +423,7 @@ export class TwentyEightEngine {
         let pIndex = this.currentTurn;
         this.lastBotBehavior = null;
         try {
-            if (typeof BackendAPI !== 'undefined' && BackendAPI && BackendAPI.getBotBrain) {
+            if (globalThis.cloudBots && typeof BackendAPI !== 'undefined' && BackendAPI && BackendAPI.getBotBrain) {
                 let knownTrumpSuit = (this.trumpRevealed || pIndex === this.highestBidder) ? this.trumpSuit : null;
                 let payload = {
                     seat: COMPASS_FULL[pIndex],
@@ -519,26 +520,15 @@ export class TwentyEightEngine {
             return 'Pass';
         }
 
-        let maxWilling = Math.round(bestEV);
+        // Four cards provide incomplete evidence. Discount unsupported
+        // length and single honors before committing the partnership.
+        let maxWilling = Math.floor(14 + (bestEV - 14) * 0.75);
+        if (!suitJacks[bestSuit] && !suitNines[bestSuit]) maxWilling -= 1;
         if (diff === 'medium') {
             maxWilling = Math.min(19, maxWilling - 1);
         }
 
-        // Personality Weaponization in Bidding & Opponent Bluff Calibration:
-        const oppProf = this.getOpponentProfile();
-        if (pIndex === 1) {
-            // Striker (East): Scale overbid aggression against human bluff frequency (Framework 4)
-            let bluffScale = (1.0 - 0.3 * oppProf.thetaBluff);
-            if (bestEV * bluffScale >= 16.5) maxWilling += 1;
-        } else if (pIndex === 3) {
-            // Saboteur (West): Opportunistic bidder
-            if (bestEV >= 17 && bestEV < 20) maxWilling += 1;
-        } else if (pIndex === 2) {
-            // Wingman (North): Disciplined team player
-            maxWilling = Math.min(22, maxWilling);
-        }
-
-        if (maxWilling > 24) maxWilling = 24;
+        maxWilling = Math.min(24, maxWilling);
 
         let aiBid = 'Pass';
         if (this.currentBid < maxWilling) {
@@ -743,13 +733,7 @@ export class TwentyEightEngine {
 
         if (this.trickCards.length === 0) {
             this.leadSuit = card.suit;
-            // Secret Trump Deduction: Bidder cannot lead secret trump in Phase 1
-            if (!this.trumpRevealed && pIndex === this.highestBidder) {
-                if (card.suit !== this.trumpSuit) {
-                    if (this.bidderExcludedTrumps) this.bidderExcludedTrumps.add(card.suit);
-                    if (this.inference) this.inference.recordBidderLead(card.suit);
-                }
-            }
+            // Any lead is legal, so it cannot exclude a hidden suit.
         } else if (this.leadSuit && card.suit !== this.leadSuit) {
             if (this.voidInSuit && this.voidInSuit[pIndex]) {
                 this.voidInSuit[pIndex][this.leadSuit] = true;
@@ -817,8 +801,6 @@ export class TwentyEightEngine {
         let hand = this.players[pIndex];
         if (!hand || hand.length === 0) return { reveal: false, index: 0 };
         let partnerIndex = (pIndex + 2) % 4;
-        let opp1 = (pIndex + 1) % 4;
-        let opp2 = (pIndex + 3) % 4;
 
         // Difficulty adjustment for offline/local AI fallback
         const diff = (typeof currentDifficulty !== 'undefined' && currentDifficulty) ? currentDifficulty : 'medium';
@@ -838,58 +820,14 @@ export class TwentyEightEngine {
         }
 
         let knownTrumpSuit = (this.trumpRevealed || pIndex === this.highestBidder) ? this.trumpSuit : null;
-        let holdsUndeclaredPair = knownTrumpSuit && !this.pairDeclared &&
-            hand.some(c => c.suit === knownTrumpSuit && c.rank === 'K') &&
-            hand.some(c => c.suit === knownTrumpSuit && c.rank === 'Q');
-
-        // Tactical Secret Trump Deduction & The "Anti-Reveal" Trap
         if (this.canRevealTrump(pIndex)) {
-            let currentWinner = this._getCurrentTrickWinner();
-            let partnerWinning = (currentWinner && currentWinner.player === partnerIndex);
-            let trickPts = this._countPointsInTrick();
-            let isLastPlayer = (this.trickCards.length === 3);
-
-            let isPartnerBoss = currentWinner && currentWinner.card && this._isCardHighestRemaining(currentWinner.card);
-            let isPartnerHighHonor = currentWinner && currentWinner.card && (currentWinner.card.rank === 'J' || currentWinner.card.rank === '9');
-
-            let bidTeam = (this.highestBidder === 0 || this.highestBidder === 2) ? 1 : 2;
-            let defPts = (bidTeam === 1) ? this.t2TrickPts : this.t1TrickPts;
-            let defendingNeeded = (29 - this.currentBid) - defPts;
-
-            const chooseBestRevealPlay = () => {
-                let trumps = hand.map((c, i) => c.suit === this.trumpSuit ? i : -1).filter(i => i !== -1);
-                if (trumps.length > 0) {
-                    trumps.sort((a, b) => hand[a].power - hand[b].power);
-                    let winNow = this._getCurrentTrickWinner();
-                    let winningTrump = trumps.find(i => !winNow || !winNow.card || winNow.card.suit !== this.trumpSuit || hand[i].power > winNow.card.power);
-                    return winningTrump !== undefined ? winningTrump : trumps[0];
-                }
-                let nonTrumps = hand.map((c, i) => i);
-                nonTrumps.sort((a, b) => (hand[a].value * 10 + hand[a].power) - (hand[b].value * 10 + hand[b].power));
-                return nonTrumps[0] !== undefined ? nonTrumps[0] : 0;
-            };
-
-            // Check Anti-Reveal conditions:
-            // 1. Partner is already winning (especially with Jack/9 or Boss card): NEVER reveal!
-            if (partnerWinning && (isPartnerBoss || isPartnerHighHonor || isLastPlayer)) {
-                // Do NOT reveal trump: slough / fatten points onto partner instead!
-            }
-            // 2. Zero-Point Junk Trick early in the round (<= 3 tricks): don't expose secret trump for 0 pts!
-            else if (trickPts === 0 && this.roundTricks.length <= 2) {
-                // Do NOT reveal trump: discard low trash (7 or 8) to create secondary void!
-            }
-            // 3. Saboteur Contract-Breaker Check: If defending team needs <= 3 pts, reveal and cut trick >= 2 pts!
-            else if (pIndex === 3 && bidTeam === 1 && defendingNeeded <= 3 && trickPts >= 2) {
-                return { reveal: true, index: chooseBestRevealPlay() };
-            }
-            // 4. Reveal Criteria: Only reveal if trick has >= 2 points at stake, or opponent played high honor,
-            // or bot holds strong trumps to seize control of the board.
-            else {
-                let hasStrongTrumps = hand.some(c => c.suit === this.trumpSuit && (c.rank === 'J' || c.rank === '9'));
-                let highOpponentCard = !partnerWinning && currentWinner && currentWinner.card && ['J', '9', 'A', '10'].includes(currentWinner.card.rank);
-                if (trickPts >= 2 || highOpponentCard || hasStrongTrumps) {
-                    return { reveal: true, index: chooseBestRevealPlay() };
-                }
+            const winner = this._getCurrentTrickWinner();
+            const points = this._countPointsInTrick();
+            const canCut = !knownTrumpSuit || hand.some(c => c.suit === knownTrumpSuit);
+            if (winner.player !== partnerIndex && canCut &&
+                (points > 0 || hand.length <= 2 || hand.every(c => c.value > 0))) {
+                // Selection is deferred until the suit becomes public.
+                return { reveal: true, index: 0 };
             }
         }
 
@@ -897,13 +835,6 @@ export class TwentyEightEngine {
         if (validIndices.length === 0) validIndices = hand.map((_, i) => i);
         if (validIndices.length === 1) return { reveal: false, index: validIndices[0] };
 
-        // Information Set Monte Carlo Tree Search (ISMCTS) with AlphaZero PUCT & Dynamic Utilities
-        let botRole = pIndex === 2 ? 'wingman' : (pIndex === 1 ? 'striker' : 'saboteur');
-        let rollouts = diff === 'hard' ? 70 : (diff === 'medium' ? 40 : 20);
-        let mathPriors = (typeof ui !== 'undefined' && ui && ui.cachedMathPriors) ? ui.cachedMathPriors : null;
-        let oppProfile = this.getOpponentProfile();
-
-        // Discard evaluation function (defining dumpCost eliminates ReferenceError risks)
         const discardCost = (idx) => {
             let c = hand[idx];
             let isTrump = (knownTrumpSuit && c.suit === knownTrumpSuit) ? 1 : 0;
@@ -920,18 +851,13 @@ export class TwentyEightEngine {
                 trumpSuit: knownTrumpSuit,
                 trumpRevealed: this.trumpRevealed,
                 playerIdx: pIndex,
-                personality: botRole,
+                pairDeclared: this.pairDeclared,
                 inference: this.inference,
                 currentBid: this.currentBid,
                 t1Points: this.t1TrickPts,
                 t2Points: this.t2TrickPts,
                 highestBidder: this.highestBidder,
-                utilityWeights: mathPriors ? mathPriors.utilityWeights : null,
-                movePriors: mathPriors ? mathPriors.movePriors : null,
-                trumpPriors: mathPriors ? mathPriors.trumpSuitPriors : null,
-                opponentProfile: oppProfile,
-                numRollouts: rollouts,
-                difficulty: (typeof currentDifficulty !== 'undefined' && currentDifficulty) ? currentDifficulty : 'medium'
+                difficulty: diff
             });
             if (bestIdx !== undefined && bestIdx !== null && validIndices.includes(bestIdx)) {
                 return { reveal: false, index: bestIdx };
@@ -984,6 +910,17 @@ export class TwentyEightEngine {
             validIndices.sort((a, b) => dumpCost(a) - dumpCost(b));
             return { reveal: false, index: validIndices[0] };
         }
+    }
+
+    playBotDecision(seat, decision) {
+        if (this.phase !== 'PLAYING' || this.currentTurn !== seat) return;
+        if (decision?.reveal && this.canRevealTrump(seat)) {
+            this.revealTrump(seat);
+            if (this.canDeclarePair(seat)) this.declarePair(seat);
+            decision = this.getAIPlay();
+        }
+        const valid = this.getValidPlayIndices(seat);
+        this.playCard(seat, valid.includes(decision?.index) ? decision.index : valid[0]);
     }
 
     resolveTrick() {

@@ -5,17 +5,17 @@
 import { updateOrientationUI, updateDifficultyUI } from './settings.js';
 const I18N = {
     en: {
-        appName: "TWENTY-EIGHT",
-        subtitle: "Royal Casino Multiplayer Edition",
+        appName: "Twenty-Eight",
+        subtitle: "4 players  ◆  2 teams  ◆  28 points",
         nicknameLabel: "Your Nickname",
         roomCodeLabel: "Room Code",
         onlineMultiplayer: "🌐 Online Multiplayer",
-        createRoom: "👑 Create & Host Room",
+        createRoom: "Host room",
         createRoomSub: "Starts as SOUTH (Host)",
-        joinRoom: "⚡ Join Existing Room",
+        joinRoom: "Join room",
         joinRoomSub: "Connect to Host",
         offlinePractice: "🤖 Offline Practice",
-        singlePlayer: "Single Player vs AI",
+        singlePlayer: "Play vs AI",
         singlePlayerSub: "Instant Offline Match",
         startMatch: "🏁 START MATCH (FILL EMPTY WITH AI)",
         inviteBtn: "🔗 View Invite Link & QR Code",
@@ -88,24 +88,24 @@ const I18N = {
         diffEasy: "Easy",
         diffMedium: "Medium",
         diffHard: "Hard",
-        diffDescEasy: "Easy: No AI involvement in enemy bots. Relaxed match.",
-        diffDescMedium: "Medium: Moderate AI involvement. Balanced strategic challenge.",
-        diffDescHard: "Hard: Grandmaster AI with card counting and aggressive tactics.",
+        diffDescEasy: "Relaxed opponents for learning the game.",
+        diffDescMedium: "Balanced play with a tactical partner.",
+        diffDescHard: "Deeper search and tougher opponents.",
         suits: { '♠': '♠ Spades', '♥': '♥ Hearts', '♣': '♣ Clubs', '♦': '♦ Diamonds' },
         dirs: { SOUTH: 'SOUTH', NORTH: 'NORTH', EAST: 'EAST', WEST: 'WEST' }
     },
     hi: {
-        appName: "अट्ठाइस (28)",
-        subtitle: "रॉयल कसीनो मल्टीप्लेयर एडिशन",
+        appName: "अट्ठाईस",
+        subtitle: "4 खिलाड़ी  ◆  2 टीमें  ◆  28 अंक",
         nicknameLabel: "आपका नाम (Nickname)",
         roomCodeLabel: "कमरा कोड (Room Code)",
         onlineMultiplayer: "🌐 ऑनलाइन मल्टीप्लेयर",
-        createRoom: "👑 नया कमरा बनाएं (Host)",
+        createRoom: "कमरा बनाएँ",
         createRoomSub: "साउथ (होस्ट) के रूप में शुरू करें",
-        joinRoom: "⚡ कमरे में जुड़ें (Join)",
+        joinRoom: "कमरे से जुड़ें",
         joinRoomSub: "होस्ट के कमरे से जुड़ें",
         offlinePractice: "🤖 ऑफलाइन अभ्यास",
-        singlePlayer: "कंप्यूटर (AI) के खिलाफ खेलें",
+        singlePlayer: "AI के साथ खेलें",
         singlePlayerSub: "तुरंत ऑफलाइन मैच शुरू करें",
         startMatch: "🏁 खेल शुरू करें (AI जोड़ें)",
         inviteBtn: "🔗 आमंत्रण लिंक व QR कोड देखें",
@@ -178,9 +178,9 @@ const I18N = {
         diffEasy: "सरल",
         diffMedium: "मध्यम",
         diffHard: "कठिन",
-        diffDescEasy: "सरल: विरोधी AI की कोई चालबाज़ी नहीं। आसान मैच।",
-        diffDescMedium: "मध्यम: संतुलित AI रणनीति और मध्यम चुनौती।",
-        diffDescHard: "कठिन: ग्रैंडमास्टर AI, पत्तों की गिनती और आक्रामक रणनीति।",
+        diffDescEasy: "सीखने के लिए आसान प्रतिद्वंद्वी।",
+        diffDescMedium: "संतुलित खेल और रणनीतिक साथी।",
+        diffDescHard: "गहरी रणनीति और कठिन प्रतिद्वंद्वी।",
         suits: { '♠': '♠ हुकुम', '♥': '♥ पान', '♣': '♣ चिड़ी', '♦': '♦ ईंट' },
         dirs: { SOUTH: 'दक्षिण (S)', NORTH: 'उत्तर (N)', EAST: 'पूर्व (E)', WEST: 'पश्चिम (W)' }
     }
@@ -221,6 +221,11 @@ function applyLanguage() {
     if (typeof document === 'undefined') return;
     updateOrientationUI();
     const t = I18N[currentLang] || I18N.en;
+    document.documentElement.lang = currentLang;
+    document.querySelectorAll('[data-hi]').forEach(node => {
+        node.dataset.en ||= node.textContent;
+        node.textContent = currentLang === 'hi' ? node.dataset.hi : node.dataset.en;
+    });
     const el = (id) => document.getElementById(id);
     if (el('start-logo-title')) el('start-logo-title').innerText = t.appName;
     if (el('net-ip-subtitle')) el('net-ip-subtitle').innerText = t.subtitle;

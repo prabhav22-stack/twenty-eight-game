@@ -1,3 +1,4 @@
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 /**
  * UIController - DOM Bindings, POV Projection, HUD Orchestration & Input Controller
  * Bridges authoritative engine state to visual cards, felt table, and tactile animations.
@@ -6,7 +7,7 @@ import { RenderQueue } from './RenderQueue.js';
 import { playSound, triggerHaptic, getAudioContext } from './AudioHaptics.js';
 import { BackendAPI } from '../net/BackendAPI.js';
 import { toggleTacticalReportCard, renderTacticalReportCard, showGameToast } from './TacticalModal.js';
-import { updateTopCompassBar, getTeamDisplayName, sendNetMessage, broadcastNetMessage } from '../net/network.js';
+import { updateTopCompassBar, sendNetMessage, broadcastNetMessage } from '../net/network.js';
 import { I18N, currentLang, SUIT_FULL_NAMES } from './i18n.js';
 import { getVisualPosition, getPlayerAtVisualPosition, updateScreenMetrics, getBotThinkTimeMs } from './settings.js';
 
@@ -95,8 +96,9 @@ export class UIController {
             let lastTrk = this.engine.roundTricks[this.engine.roundTricks.length - 1];
             let wName = COMPASS_SHORT[lastTrk.winningPlayer] || `P${lastTrk.winningPlayer}`;
             let isMine = (lastTrk.winningPlayer === mySeat && mySeat !== 99);
-            let prefix = isMine ? '🏆 You won trick' : `🃏 ${wName} won trick`;
-            dockText.innerHTML = `${prefix} (+${lastTrk.points} pts) &bull; <span style="opacity:0.7;">History ▾</span>`;
+            const hi = currentLang === 'hi';
+            const who = isMine ? (hi ? 'आप' : 'You') : wName;
+            dockText.textContent = `${hi ? 'पिछली चाल' : 'Last trick'} · ${who} +${lastTrk.points}  ›`;
             dock.style.display = 'inline-flex';
         }
     }
@@ -566,7 +568,7 @@ export class UIController {
             else { this.engine.playCard(mySeat, cardIndex); this.gameLoop(); }
         };
 
-        if (cardEl && window.gsap) {
+        if (cardEl && window.gsap && !reduceMotion()) {
             gsap.to(cardEl, {
                 y: -70,
                 opacity: 0.5,
@@ -860,34 +862,6 @@ export class UIController {
                 delete headerPill.dataset.lockedHtml;
             }, 1800);
         }
-    }
-
-    async fetchMathPriorsInFlight(nextPlayer) {
-        // Zero Perceived Lag Pipeline: Pre-fetch OpenRouter Nemotron math priors during card animation flight
-        try {
-            if (nextPlayer === mySeat || this.engine.phase !== 'PLAYING') return;
-            let hand = this.engine.players[nextPlayer] || [];
-            let valids = this.engine.getValidPlayIndices(nextPlayer);
-            let legalCards = valids.filter(i => hand[i]).map(i => `${hand[i].rank}${hand[i].suit}`);
-            let excluded = Array.from(this.engine.bidderExcludedTrumps || []);
-
-            let stateSnapshot = {
-                bidTarget: this.engine.currentBid,
-                highestBidder: COMPASS_FULL[this.engine.highestBidder],
-                trumpRevealed: this.engine.trumpRevealed,
-                trumpSuit: this.engine.trumpSuit,
-                excludedTrumps: excluded,
-                legalCards: legalCards,
-                currentTrick: (this.engine.trickCards || []).filter(tc => tc && tc.card).map(tc => ({ seat: COMPASS_FULL[tc.player], card: `${tc.card.rank}${tc.card.suit}` })),
-                teamPoints: { NS: this.engine.t1TrickPts, EW: this.engine.t2TrickPts },
-                opponentProfile: this.engine.getOpponentProfile()
-            };
-
-            this.cachedMathPriors = await BackendAPI.getBotMath(stateSnapshot);
-            if (this.cachedMathPriors && this.cachedMathPriors.trumpSuitPriors && this.engine.inference) {
-                this.engine.inference.setTrumpSuitPriors(this.cachedMathPriors.trumpSuitPriors);
-            }
-        } catch(e) {}
     }
 
     animateVaultUnlock(suit) {
@@ -1343,6 +1317,14 @@ export class UIController {
                     if (isMyTurnToPlay && !isPlayable) div.classList.add('unplayable');
                     if (isPlayable) {
                         div.classList.add('playable');
+                        div.setAttribute('role', 'button');
+                        div.tabIndex = 0;
+                        div.setAttribute('aria-label', card.rank + card.suit + ' · ' + card.value);
+                        div.onkeydown = event => {
+                            if (event.key !== 'Enter' && event.key !== ' ') return;
+                            event.preventDefault();
+                            this.playCardFromUI(index, div);
+                        };
                         div.dataset.cardIndex = String(index);
                         this.attachDragAndFlick(div, index, actualPlayerIndex);
                         // Keyboard index hint overlay
@@ -1385,6 +1367,7 @@ export class UIController {
     }
 
     playHumanDealAnimation(onComplete) {
+        if (reduceMotion()) { onComplete(); return; }
         const board = document.getElementById('board');
         if (!board) { if (onComplete) onComplete(); return; }
 
@@ -1655,6 +1638,15 @@ export class UIController {
 
         // 4-Point Directional Cross Fan: Wide non-overlapping diamond offset
         // East starts at +40px, clear of North's card, keeping all top-left corner indices 100% visible
+        if (!window.gsap || reduceMotion()) {
+            const [x,y,angle] = [[0,43,2],[60,0,5],[0,-43,-2],[-60,0,-5]][visualPos];
+            div.style.transform = `translate(${x - 50}%, ${y - 50}%) rotate(${angle}deg)`;
+            if (!reduceMotion()) {
+                div.animate([{ translate: `${x}px ${y}px`, opacity: 0 }, { translate: '0 0', opacity: 1 }],
+                    { duration: 260, easing: 'ease-out', delay: delaySec * 1000, fill: 'backwards' });
+            }
+            return;
+        }
         if (window.gsap) {
             gsap.set(div, { xPercent: -50, yPercent: -50 });
 
@@ -1697,7 +1689,14 @@ export class UIController {
                 endRot = -4 + (Math.random() - 0.5) * 2;
             }
 
-            let startRot = endRot + (Math.random() - 0.5) * 4;
+            // Fly from the actual seat, respecting compass and rotated layouts.
+            const source = document.getElementById(['player-bottom','player-right','player-top','player-left'][visualPos]);
+            if (source) {
+                const from = source.getBoundingClientRect();
+                startX = (from.left + from.width / 2 - rect.left - rect.width / 2) * 0.72;
+                startY = (from.top + from.height / 2 - rect.top - rect.height / 2) * 0.72;
+            }
+            let startRot = endRot + (Math.random() - 0.5) * 16;
 
             gsap.fromTo(div, 
                 { 
@@ -1718,7 +1717,7 @@ export class UIController {
                     scale: 1, 
                     rotation: endRot, 
                     opacity: 1, 
-                    duration: 0.62, 
+                    duration: 0.42 / (window.GAME_SPEED_MULTIPLIER || 1),
                     delay: delaySec, 
                     ease: "power2.out", 
                     boxShadow: "0 4px 10px rgba(0,0,0,0.6)",
@@ -2633,17 +2632,7 @@ export class UIController {
             this.gameLoop();
         } else if (this.engine.phase === 'PLAYING') {
             const aiMove = this.engine.getAIPlay();
-            let moveIdx = aiMove ? aiMove.index : 0;
-            if (aiMove && aiMove.reveal) {
-                this.engine.revealTrump(player);
-            }
-            const legalMoves = (typeof this.engine.getValidPlayIndices === 'function')
-                ? this.engine.getValidPlayIndices(player)
-                : [];
-            if (legalMoves && legalMoves.length > 0 && !legalMoves.includes(moveIdx)) {
-                moveIdx = legalMoves[0];
-            }
-            this.engine.playCard(player, moveIdx);
+            this.engine.playBotDecision(player, aiMove);
             this.gameLoop();
         }
     }
@@ -2990,15 +2979,7 @@ export class UIController {
                                 return;
                             }
 
-                            if (aiDecision && aiDecision.reveal && this.engine.canRevealTrump(turnPlayer)) {
-                                this.engine.revealTrump(turnPlayer);
-                                this.engine.playCard(turnPlayer, aiDecision.index);
-                            } else if (aiDecision) {
-                                this.engine.playCard(turnPlayer, aiDecision.index);
-                            } else {
-                                let valids = this.engine.getValidPlayIndices(turnPlayer);
-                                this.engine.playCard(turnPlayer, (valids && valids.length > 0) ? valids[0] : 0);
-                            }
+                            this.engine.playBotDecision(turnPlayer, aiDecision);
                             this.gameLoop();
                         }, remainingWait);
                     } catch (fatalAiErr) {
@@ -3194,11 +3175,26 @@ export class UIController {
 
         const opts = document.getElementById('bid-options');
         if (opts) {
-            opts.innerHTML = '';
-            for(let b = this.engine.currentBid + 1; b <= Math.min(this.engine.currentBid + 8, 28); b++) {
-                const chip = document.createElement('div'); chip.className = 'bid-chip'; chip.innerText = b;
-                chip.onclick = () => this.onBidSubmit(b); opts.appendChild(chip);
-            }
+            const min = Math.max(16, this.engine.currentBid + 1);
+            const toggle = document.getElementById('bid-range');
+            const renderRange = high => {
+                const from = high ? min + 8 : min;
+                const through = high ? 28 : Math.min(min + 7, 28);
+                opts.replaceChildren();
+                for (let bid = from; bid <= through; bid++) {
+                    const chip = document.createElement('button');
+                    chip.type = 'button';
+                    chip.className = 'bid-chip';
+                    chip.textContent = bid;
+                    chip.onclick = () => this.onBidSubmit(bid);
+                    opts.appendChild(chip);
+                }
+                toggle.hidden = min + 8 > 28;
+                toggle.textContent = high ? `‹ ${min}–${min + 7}` : min + 8 === 28 ? '28 ›' : `${min + 8}–28 ›`;
+                toggle.onclick = () => renderRange(!high);
+            };
+            renderRange(false);
+            bidModal.scrollTop = 0;
         }
         uiLocked = false;
         if (bidModal) bidModal.style.display = 'block';
@@ -3390,79 +3386,28 @@ export class UIController {
         let isHi = (currentLang === 'hi');
         
         let winningTeamNum = this.engine.roundSuccess ? bidTeam : (bidTeam === 1 ? 2 : 1);
-        let losingTeamNum = (winningTeamNum === 1) ? 2 : 1;
-        let winningTeamName = this._escapeHtml(getTeamDisplayName(winningTeamNum));
-        let losingTeamName = this._escapeHtml(getTeamDisplayName(losingTeamNum));
-        let biddingTeamName = this._escapeHtml(getTeamDisplayName(bidTeam));
-
-        let userTeam = (typeof mySeat !== 'undefined' && (mySeat === 1 || mySeat === 3)) ? 2 : 1;
-        let isSpectator = (typeof mySeat !== 'undefined' && mySeat === 99);
-        let isUserWinner = !isSpectator && (winningTeamNum === userTeam);
-        let isUserLoser = !isSpectator && (losingTeamNum === userTeam);
-
-        let endIconEl = document.getElementById('end-icon');
-        let titleEl = document.getElementById('end-title');
-
-        if (isUserWinner) {
-            if (endIconEl) endIconEl.innerText = '🏆';
-            if (titleEl) { titleEl.innerText = t.yourTeamWon || (isHi ? '🎉 आपकी टीम जीत गई!' : '🎉 YOUR TEAM WON!'); titleEl.style.color = '#86efac'; }
-        } else if (isUserLoser) {
-            if (endIconEl) endIconEl.innerText = '💀';
-            if (titleEl) { titleEl.innerText = t.yourTeamDefeated || (isHi ? '💀 आपकी टीम हार गई!' : '💀 YOUR TEAM WAS DEFEATED!'); titleEl.style.color = '#fca5a5'; }
-        } else {
-            if (endIconEl) endIconEl.innerText = '🏆';
-            if (titleEl) { titleEl.innerText = `${winningTeamName.toUpperCase()} WON!`; titleEl.style.color = 'var(--gold-bright)'; }
-        }
-
-        let outcomeText = '';
-        if (isUserWinner) {
-            if (bidTeam === userTeam) {
-                outcomeText = isHi 
-                    ? 'आपकी टीम ने अपना लक्ष्य सफलतापूर्वक पूरा कर लिया!' 
-                    : 'Your Team successfully made the contract!';
-            } else {
-                outcomeText = isHi 
-                    ? 'विरोधी टीम हार गई! आपकी टीम ने सफलतापूर्वक बचाव किया।' 
-                    : 'Opponent Team was defeated! Your Team successfully defended.';
-            }
-        } else if (isUserLoser) {
-            if (bidTeam === userTeam) {
-                outcomeText = isHi 
-                    ? 'आपकी टीम लक्ष्य से चूक गई (विरोधी टीम जीती)!' 
-                    : 'Your Team fell short of the target (Opponent Team Won)!';
-            } else {
-                outcomeText = isHi 
-                    ? 'विरोधी टीम जीत गई (उन्होंने अपना लक्ष्य पूरा कर लिया)!' 
-                    : 'Opponent Team won (they achieved their target)!';
-            }
-        } else {
-            outcomeText = `${winningTeamName} defeated ${losingTeamName}!`;
-        }
-
-        let msg = `<div style="font-size:clamp(0.84rem, 1.7vh, 0.98rem); font-weight:700; color:${isUserWinner ? '#86efac' : (isUserLoser ? '#fca5a5' : 'var(--gold-bright)')}; margin-bottom:8px;">${outcomeText}</div>`;
-        msg += `<b>${biddingTeamName}</b> ${isHi ? 'का लक्ष्य' : 'target'}: <b style="color:var(--gold-bright)">${this.engine.currentBid}</b> | ${isHi ? 'स्कोर' : 'Scored'}: <b>${pts}</b> ${t.pts}.<br><br>`;
-
-        if (isUserWinner) {
-            if (bidTeam === userTeam) {
-                msg += `<span style="color:var(--success); font-weight:700;">+${this.engine.gamePointsWon} ${t.gamePtsWon}</span>`;
-            } else {
-                let penPrefix = isHi ? 'विरोधी टीम पर दंड' : 'Opponents Penalized';
-                msg += `<span style="color:var(--success); font-weight:700;">${penPrefix}: -${this.engine.gamePointsWon} ${t.gamePtsPenalty}</span>`;
-            }
-        } else if (isUserLoser) {
-            if (bidTeam === userTeam) {
-                msg += `<span style="color:var(--danger); font-weight:700;">-${this.engine.gamePointsWon} ${t.gamePtsPenalty}</span>`;
-            } else {
-                let oppPrefix = isHi ? 'विरोधी टीम को' : 'Opponents Won';
-                msg += `<span style="color:var(--danger); font-weight:700;">${oppPrefix}: +${this.engine.gamePointsWon} ${t.gamePtsWon}</span>`;
-            }
-        } else {
-            if (this.engine.roundSuccess) {
-                msg += `<span style="color:var(--gold-bright); font-weight:700;">+${this.engine.gamePointsWon} ${t.gamePtsWon}</span>`;
-            } else {
-                msg += `<span style="color:var(--gold-bright); font-weight:700;">-${this.engine.gamePointsWon} ${t.gamePtsPenalty}</span>`;
-            }
-        }
+        const userTeam = mySeat === 1 || mySeat === 3 ? 2 : 1;
+        const isSpectator = mySeat === 99;
+        const isUserWinner = !isSpectator && winningTeamNum === userTeam;
+        const ns = isSpectator ? 'N / S' : userTeam === 1 ? t.yourTeam : t.opponents;
+        const ew = isSpectator ? 'E / W' : userTeam === 2 ? t.yourTeam : t.opponents;
+        const contract = this.engine.currentBid;
+        const made = this.engine.roundSuccess;
+        const change = (made ? '+' : '−') + this.engine.gamePointsWon;
+        const title = document.getElementById('end-title');
+        title.textContent = isSpectator ? (isHi ? 'दौर समाप्त' : 'Round complete')
+            : isUserWinner ? (isHi ? 'आपकी टीम जीती' : 'Your team won')
+            : (isHi ? 'दूसरी टीम जीती' : 'Opponents won');
+        document.getElementById('end-icon').textContent = made
+            ? (isHi ? 'लक्ष्य पूरा' : 'Contract made') : (isHi ? 'लक्ष्य अधूरा' : 'Contract broken');
+        const result = (name, score, team) =>
+            `<div class="${winningTeamNum === team ? 'won' : ''}">${name}<strong>${score}</strong></div>`;
+        const msg = `<div class="round-scores">
+            ${result(ns, this.engine.t1TrickPts, 1)}
+            ${result(ew, this.engine.t2TrickPts, 2)}
+        </div>
+        <div>${bidTeam === 1 ? ns : ew} · ${isHi ? 'लक्ष्य' : 'Target'} ${contract} · ${change} ${isHi ? 'गेम अंक' : 'game pts'}</div>
+        <div class="contract-meter" style="--earned:${pts * 100 / 28}%;--goal:${contract * 100 / 28}%"></div>`;
 
         if (isUserWinner) {
             if (typeof triggerVictoryConfetti === 'function') triggerVictoryConfetti();
@@ -3627,17 +3572,15 @@ if (typeof document !== 'undefined') {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable)) return;
     var key = e.key;
 
-    // 1-8: Play card at that playable index (1-based)
-    if (key >= '1' && key <= '8') {
-        var idx = parseInt(key) - 1;
-        var playableCards = document.querySelectorAll('.my-cards-row .card.playable');
-        if (playableCards[idx] && window.ui && typeof window.ui.playCardFromUI === 'function') {
-            var cardIdx = parseInt(playableCards[idx].dataset.cardIndex, 10);
-            if (!Number.isNaN(cardIdx)) {
-                window.ui.playCardFromUI(cardIdx, playableCards[idx]);
-                document.body.classList.remove('kbd-mode');
-            }
-        }
+    if (e.repeat || document.querySelector('dialog[open]')) return;
+    if (key !== 'Escape' && ['start-screen','settings-modal','stats-modal','log-modal','handover-modal','share-modal']
+        .some(id => document.getElementById(id)?.getClientRects().length)) return;
+
+    // Keys address the displayed hand positions, including gaps for illegal cards.
+    if (/^[1-8]$/.test(key)) {
+        const idx = Number(key) - 1;
+        const card = document.querySelector('.my-cards-row .playable[data-card-index="' + idx + '"]');
+        if (card) window.ui?.playCardFromUI(idx, card);
         // Show kbd hints on first press
         document.body.classList.add('kbd-mode');
         setTimeout(function() { document.body.classList.remove('kbd-mode'); }, 4000);

@@ -141,7 +141,7 @@ function initVanillaTilt() {
 }
 
 function triggerVictoryConfetti() {
-    if (typeof confetti !== 'function') return;
+    if (typeof confetti !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     try {
         const casinoColors = ['#e5c158', '#ffd700', '#22c55e', '#38bdf8', '#ffffff', '#ef4444'];
         confetti({
@@ -151,7 +151,7 @@ function triggerVictoryConfetti() {
             colors: casinoColors
         });
         setTimeout(() => {
-            if (typeof confetti !== 'function') return;
+            if (typeof confetti !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
             try {
                 confetti({
                     particleCount: 55,
@@ -297,6 +297,19 @@ if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && 'servic
 
 // App Initialization
 function initApp() {
+    const cloud = document.getElementById('cloud-bots');
+    try { cloud.checked = localStorage.getItem('28_cloud_bots') === 'true'; } catch {}
+    window.cloudBots = cloud.checked;
+    cloud.onchange = () => {
+        window.cloudBots = cloud.checked;
+        try { localStorage.setItem('28_cloud_bots', String(cloud.checked)); } catch {}
+    };
+    const name = document.getElementById('player-name-input');
+    try { name.value = localStorage.getItem('28_display_name') || ''; } catch {}
+    name.onchange = () => {
+        try { localStorage.setItem('28_display_name', name.value.trim()); } catch {}
+    };
+    name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) startSinglePlayer(); };
     updateOrientationUI();
     initTableSpeed();
     checkSavedSessionOnLoad();

@@ -1,5 +1,5 @@
 // Twenty-Eight (28) Royal Casino - Service Worker
-const CACHE_NAME = 'twentyeight-v4.1.0';
+const CACHE_NAME = 'twentyeight-v4.2.0';
 
 const STATIC_ASSETS = [
   '/',
@@ -8,6 +8,7 @@ const STATIC_ASSETS = [
   '/icon.svg',
   // Stylesheets
   '/src/styles/main.css',
+  '/src/styles/club.css',
   '/src/styles/tokens.css',
   '/src/styles/base.css',
   '/src/styles/table.css',
@@ -48,9 +49,9 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS).catch((err) => {
-        console.warn('Non-blocking cache error during sw install:', err);
-      });
+      const local = STATIC_ASSETS.filter(url => url.startsWith('/'));
+      const external = STATIC_ASSETS.filter(url => !url.startsWith('/'));
+      return Promise.all([cache.addAll(local), Promise.allSettled(external.map(url => cache.add(url)))]);
     })
   );
 });
@@ -60,7 +61,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key.startsWith('twentyeight-') && key !== CACHE_NAME) {
             console.log('Purging old SW cache:', key);
             return caches.delete(key);
           }
