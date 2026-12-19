@@ -401,3 +401,62 @@ body:has(:is(#bid-modal,#trump-modal)[style*="display: block"]) #board :is(#play
 @media(orientation:landscape) and (max-height:540px) and (min-width:700px) {
     #bottom-action-row {bottom:12px;left:12px;transform:none;max-width:calc(50vw - 180px)}
 }
+
+/* Auction */
+#trick-meta-cluster[hidden],#auction-result[hidden] {display:none!important}
+#auction-result {
+    --accent:#a8ead6;
+    position:absolute;top:var(--table-center-y,48%);left:50%;transform:translate(-50%,-50%);
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    width:min(86vw,340px);padding:18px 20px;z-index:96;pointer-events:none;
+    border:1px solid #ead39980;border-radius:18px;background:var(--panel);
+    box-shadow:inset 0 1px #fff2ce18,0 12px 32px #00181566;
+    animation:surface .22s ease-out
+}
+#auction-result[data-team="other"] {--accent:#ffc2ad}
+#auction-result small {color:var(--accent);font:700 11px var(--club-font);text-transform:uppercase;letter-spacing:.16em}
+#auction-result strong {display:block;font:normal clamp(19px,5vw,23px)/1.25 Georgia;color:#fff5dd;margin:4px 0}
+#auction-result span {color:#c0d6d0;font:500 12px var(--club-font)}
+#auction-result b {display:grid;place-items:center;flex:none;width:60px;aspect-ratio:1;border-radius:50%;border:1px solid #ffda90aa;outline:1px dashed #ffda9070;outline-offset:-5px;background:#ffdb8610;color:#ffdc93;font:normal 30px Georgia}
+#board:has(#auction-result:not([hidden])) #casino-ring {visibility:hidden}
+#bid-modal {width:min(94vw,412px);padding:18px;border-radius:20px}
+#bid-modal-title {font:normal 26px Georgia;color:#ffedc7;margin-bottom:12px}
+#bid-modal .turn-ring-container {top:14px;right:14px}
+.auction-summary {display:flex;align-items:center;justify-content:space-between;gap:4px;color:#d7e5de;font:600 13px var(--club-font)}
+#current-high-bid {font:700 18px Georgia;color:#ffdb93;margin-left:3px}
+#bid-hand-eval {color:#a0e5ce}
+#bid-modal #modal-bid-history-row {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:12px 0 16px;padding:0;border:0;background:none}
+#bid-modal .bid-seat-badge {border:1px solid transparent;background:#ffffff09;box-shadow:none;border-radius:9px;padding:7px 0;gap:4px;color:#bed2ca;font:600 11px var(--club-font)}
+#bid-modal .bid-seat-badge.partner {color:#9fead3;background:#70e6c510}
+#bid-modal .bid-seat-badge.active-turn {color:#ffdf99;background:#ffc67113}
+#bid-modal .bid-seat-badge.leading {border-color:#f5cf80}
+#bid-modal .seat-action {font:700 14px var(--club-font);color:inherit}
+#bid-modal .passed .seat-action {font-size:12px;color:#9cb1ac}
+#bid-modal #bid-options {gap:8px;margin:0 0 12px;grid-template-columns:repeat(4,1fr)}
+#bid-modal #bid-options .bid-chip {height:46px;border-radius:11px;font:700 19px Georgia;transition:transform .15s,background .15s}
+#bid-modal #bid-options .bid-chip:active {transform:translateY(2px);box-shadow:none}
+#bid-modal .bid-actions button {flex:1;min-height:43px;margin:0;padding:6px;background:#00191955;border:1px solid #bedfd23b;color:#e2f0e9;font:600 14px var(--club-font);text-transform:none;letter-spacing:0}
+#bid-modal .bid-actions #bid-range {color:#ffdf9c}
+#bid-modal #modal-reshuffle-btn {margin:0 0 10px}
+body:has(#bid-modal[style*="display: block"]) .seat-bid-pill {visibility:hidden}
+@media(max-width:480px) {
+    #bid-modal {padding:15px 13px!important;top:48%!important}
+    #bid-modal-title {font-size:23px}
+    .auction-summary {font-size:12px}
+}
+@media(max-height:670px) {
+    #bid-modal #modal-bid-history-row {margin:6px 0 9px}
+    #bid-modal .bid-seat-badge {padding:3px 0;gap:1px}
+    #bid-modal #bid-options .bid-chip {height:38px}
+    #bid-modal-title {font-size:21px;margin-bottom:5px}
+    #bid-modal #bid-options {margin-bottom:8px;gap:5px}
+    #bid-modal .bid-actions button {min-height:36px}
+}
+@media(orientation:landscape) and (max-height:540px) {
+    #bid-modal {width:min(80vw,480px);padding:8px 12px!important}
+    #bid-modal #bid-options {grid-template-columns:repeat(8,1fr)!important}
+    #bid-modal #bid-options .bid-chip {height:34px;font-size:16px}
+    #bid-modal .auction-summary {padding-right:28px}
+    #bid-modal .turn-ring-container {top:5px;right:7px}
+    #auction-result {padding:9px 15px}
+}

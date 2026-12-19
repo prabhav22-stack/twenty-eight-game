@@ -108,110 +108,42 @@ function renderLobbyRoster() {
     if (!lobbyStatus) return;
     if (typeof gameMode === 'undefined' || gameMode !== 'multi') return;
 
-    let t1Name = getTeamDisplayName(1);
-    let t2Name = getTeamDisplayName(2);
-    let hSeat = (typeof hostSeat !== 'undefined') ? hostSeat : 0;
-    let hostName = escapeHtml(playerCustomNames[hSeat] || COMPASS_FULL[hSeat]);
+    const hi = currentLang === 'hi';
+    const watching = mySeat === 99;
+    const partner = (mySeat + 2) % 4;
+    const canSwap = !watching && humanSeats.some(i => i !== mySeat && i !== partner);
+    const directions = hi ? ['दक्षिण','पूर्व','उत्तर','पश्चिम'] : ['South','East','North','West'];
 
-    let myPartnerSeat = (mySeat === 0) ? 2 : (mySeat === 2 ? 0 : (mySeat === 1 ? 3 : 1));
-    let partnerName = escapeHtml(playerCustomNames[myPartnerSeat] || COMPASS_FULL[myPartnerSeat]);
-    let isPartnerHuman = humanSeats.includes(myPartnerSeat);
-
-    // Swap options: other humans in the room who are NOT currently my partner and NOT myself
-    let swapOptions = [];
-    if (mySeat !== 99) {
-        for (let s of [0, 1, 2, 3]) {
-            if (s !== mySeat && s !== myPartnerSeat && humanSeats.includes(s)) {
-                swapOptions.push({
-                    seat: s,
-                    name: playerCustomNames[s] || COMPASS_FULL[s],
-                    dir: COMPASS_FULL[s],
-                    isHost: (s === hSeat)
-                });
-            }
-        }
+    function slot(i) {
+        const human = humanSeats.includes(i);
+        const name = human ? playerCustomNames[i] || directions[i] : (hi ? 'कंप्यूटर' : 'AI player');
+        const tags = [];
+        if (human && i === hostSeat) tags.push(hi ? 'होस्ट' : 'Host');
+        if (i === mySeat) tags.push(hi ? 'आप' : 'You');
+        if (!watching && i === partner) tags.push(hi ? 'साथी' : 'Partner');
+        return `<li class="room-seat ${human ? 'human' : ''}">
+            <span>${directions[i]}</span><strong>${escapeHtml(name)}</strong>
+            ${tags.length ? `<small>${tags.join(' · ')}</small>` : ''}
+        </li>`;
     }
 
-    let partnerStatusHtml = '';
-    if (mySeat === 99) {
-        partnerStatusHtml = `<div class="partner-selection-box">📺 <b>Spectator Mode:</b> Watching as Center Table Display.</div>`;
-    } else {
-        let partnerDesc = isPartnerHuman 
-            ? `<b>${partnerName} (${COMPASS_FULL[myPartnerSeat]})</b>`
-            : `<b>🤖 ${COMPASS_FULL[myPartnerSeat]} Bot</b>`;
-
-        if (swapOptions.length > 0) {
-            partnerStatusHtml = `
-                <div class="partner-selection-box">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-                        <div>
-                            <div style="font-weight:800; color:var(--gold-bright);">🤝 Your Partner: ${partnerDesc}</div>
-                            <div style="font-size:0.72rem; color:#cbd5e1; margin-top:2px;">Want to partner with someone else?</div>
-                        </div>
-                        <button class="partner-change-btn" onclick="openPartnerChangeModal()">🔄 Change Partner</button>
-                    </div>
-                </div>
-            `;
-        } else {
-            let reasonNote = humanSeats.length <= 1 
-                ? `(Waiting for friends to join... Share your Room Code!)`
-                : `(You are already paired with the only other player in the room.)`;
-
-            partnerStatusHtml = `
-                <div class="partner-selection-box">
-                    <div style="font-weight:800; color:var(--gold-bright);">🤝 Your Partner: ${partnerDesc}</div>
-                    <div style="font-size:0.72rem; color:#94a3b8; margin-top:2px;">${reasonNote}</div>
-                </div>
-            `;
-        }
+    function team(i) {
+        const mine = !watching && mySeat % 2 === i;
+        const title = watching ? (hi ? 'टीम' : 'Team') + ' ' + (i + 1)
+            : mine ? (hi ? 'आपकी टीम' : 'Your team') : (hi ? 'विरोधी टीम' : 'Opponents');
+        return `<section class="room-team"><h3>${title}</h3><ul>${slot(i)}${slot(i+2)}</ul></section>`;
     }
-
-    function renderSlot(s) {
-        let isHuman = humanSeats.includes(s);
-        let isMe = (mySeat === s);
-        let isHst = (s === hSeat);
-        let dir = COMPASS_FULL[s];
-        let pName = escapeHtml(isHuman ? (playerCustomNames[s] || dir) : `${dir} Bot`);
-
-        return `
-            <div class="lobby-player-slot ${isMe ? 'me' : ''} ${isHst ? 'is-host' : ''}">
-                <div class="slot-dir-badge dir-${dir.toLowerCase()}">🧭 ${dir}</div>
-                <div class="slot-identity">
-                    <span class="slot-avatar">${isHuman ? '👤' : '🤖'}</span>
-                    <span class="slot-player-name">${pName}</span>
-                </div>
-                <div class="slot-tags">
-                    ${isHst ? '<span class="slot-tag-host">👑 HOST</span>' : ''}
-                    ${isMe ? '<span class="slot-tag-you">YOU</span>' : ''}
-                </div>
-            </div>
-        `;
-    }
-
-    let safeRoom = escapeHtml(currentRoom);
-    let roleBadge = isHost 
-        ? `👑 You are Host (<span style="color:var(--gold-bright); font-weight:800;">${safeRoom}</span>)`
-        : `Connected • 👑 Host: <b>${hostName}</b> (<span style="color:var(--gold-bright); font-weight:800;">${safeRoom}</span>)`;
 
     lobbyStatus.innerHTML = `
         <div class="lobby-roster-card">
-            <div class="lobby-roster-header">
-                <span>${roleBadge}</span>
-                <span style="font-size:0.72rem; color:#94a3b8;">${humanSeats.length} / 4 Humans</span>
-            </div>
-            <div class="lobby-teams-grid">
-                <div class="lobby-team-column team1">
-                    <div class="lobby-team-title">${escapeHtml(t1Name)}</div>
-                    ${renderSlot(0)}
-                    ${renderSlot(2)}
-                </div>
-                <div class="lobby-team-column team2">
-                    <div class="lobby-team-title">${escapeHtml(t2Name)}</div>
-                    ${renderSlot(1)}
-                    ${renderSlot(3)}
-                </div>
-            </div>
-            ${partnerStatusHtml}
+            <header class="room-head">
+                <div><small>${hi ? 'रूम कोड' : 'Room code'}</small><strong>${escapeHtml(currentRoom)}</strong></div>
+                <span>${humanSeats.length} / 4 ${hi ? 'खिलाड़ी' : 'joined'}</span>
+            </header>
+            ${team(0)}${team(1)}
+            ${watching ? `<p>${hi ? 'दर्शक मोड' : 'Spectator mode'}</p>` : ''}
+            ${humanSeats.length < 4 ? `<p>${hi ? 'खाली सीटों पर AI खेलेगा।' : 'AI fills open seats when the match starts.'}</p>` : ''}
+            ${canSwap ? `<button type="button" class="partner-change-btn" onclick="openPartnerChangeModal()">${hi ? 'साथी बदलें' : 'Change partner'}</button>` : ''}
             <div id="partner-pending-notice" style="display:none;" class="partner-pending-banner"></div>
         </div>
     `;

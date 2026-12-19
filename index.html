@@ -280,11 +280,11 @@
     <button type="button" id="pwa-install-btn" style="display:none" onclick="installPWA()" data-hi="ऐप इंस्टॉल करें">Install game</button>
     <div id="lobby-status">Connecting to Royal Room...</div>
     <div id="host-controls">
-        <button type="button" class="menu-btn start-match-btn" id="btn-start-match" onclick="hostStartGame()">🏁 START MATCH (FILL EMPTY WITH AI)</button>
-        <button type="button" class="menu-btn" style="justify-content:center; font-size:0.78rem; opacity:0.85;" id="btn-view-invite" onclick="openShareModal()">🔗 View Invite Link & QR Code</button>
-        <div style="display:flex; gap:8px; width:100%;">
-            <button type="button" class="menu-btn" style="flex:1; justify-content:center; font-size:0.78rem; opacity:0.85;" id="btn-back-menu" onclick="backToMainMenu()">← Back to Menu</button>
-            <button type="button" class="menu-btn" style="flex:1; justify-content:center; font-size:0.78rem; opacity:0.8;" id="btn-reset-lobby" onclick="resetServerLobby()">🔄 Reset Lobby</button>
+        <button type="button" class="menu-btn primary-gold" id="btn-start-match" onclick="hostStartGame()">Start match</button>
+        <button type="button" class="menu-btn" id="btn-view-invite" onclick="openShareModal()">Invite friends · Link &amp; QR</button>
+        <div class="room-tools">
+            <button type="button" id="btn-back-menu" onclick="backToMainMenu()">Back to menu</button>
+            <button type="button" id="btn-reset-lobby" onclick="resetServerLobby()">Reset room</button>
         </div>
     </div>
       </section>
@@ -332,12 +332,15 @@
     </div>
 </div>
 
-<div id="partner-bid-splash">
-    <div style="font-size:0.7rem; color:var(--team1-blue); font-weight:800; letter-spacing:1px;" id="partner-splash-title">PARTNER</div>
-    <div style="font-family:'Cinzel',serif; font-size:1.3rem; font-weight:900; color:#fff;" id="partner-splash-val">BIDS 18</div>
+<div id="afk-resume-banner">
+    <span role="status" id="sub-status">AI is playing for you</span>
+    <button type="button" id="resume-seat" onclick="ui.resumeManualControl()">Take over</button>
 </div>
-
 <div id="board">
+    <div id="auction-result" role="status" aria-live="polite" hidden>
+        <div><small></small><strong></strong><span></span></div>
+        <b></b>
+    </div>
     <!-- QoL: Your Turn Banner -->
     
     <!-- QoL: Toast Container -->
@@ -389,14 +392,13 @@
     </div>
 </div>
 
-<div id="bid-modal" class="modal">
-    <h2 id="bid-modal-title">Place Your Bid</h2>
-    <div class="modal-sub"><span id="bid-high-label">Current High Bid:</span> <strong id="current-high-bid" style="color:var(--gold-bright);">None</strong></div>
-    <div id="modal-partner-box" class="modal-partner-box">
-        <span id="modal-partner-text">🤝 PARTNER (NORTH): WAITING...</span>
+<div id="bid-modal" class="modal" role="dialog" aria-labelledby="bid-modal-title">
+    <h2 id="bid-modal-title">Place your bid</h2>
+    <div class="auction-summary">
+        <span><span id="bid-high-label"></span> <strong id="current-high-bid"></strong></span>
+        <span id="bid-hand-eval"></span>
     </div>
     <div id="modal-bid-history-row" class="modal-bid-history-row"></div>
-    <div class="hand-eval-pill" id="bid-hand-eval">Your 4-Card Points: 0 pts</div>
     <button type="button" id="modal-reshuffle-btn" class="modal-reshuffle-btn" style="display:none;" onclick="ui.onReshuffleClick()">🔄 Reshuffle Deck (0 Pts Hand)</button>
     <div id="bid-options" class="bid-options-grid"></div>
     <div class="bid-actions">
@@ -527,10 +529,6 @@
     <button type="button" id="next-round-btn" class="menu-btn primary-gold" style="justify-content:center; margin:0 auto;" onclick="ui.startNewRound()">Deal Next Round</button>
 </div>
 
-<div id="afk-resume-banner" onclick="ui.resumeManualControl()">
-    <span>🤖 Auto-Sub Active (Taking turns while away)</span>
-    <button type="button" class="resume-btn" style="background:var(--gold-bright); color:#000; border:none; border-radius:12px; font-weight:800; padding:4px 12px; cursor:pointer; font-size:0.75rem; margin-left:6px; box-shadow:0 2px 8px rgba(0,0,0,0.4);">👋 I'm Back!</button>
-</div>
 <!-- ==================== PARTNER CHANGE SELECTION MODAL ==================== -->
 <div id="partner-change-modal" class="custom-partner-modal" style="display:none;">
     <div class="custom-partner-modal-box">

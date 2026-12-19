@@ -40,6 +40,39 @@ def check_table(page):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("https://**", lambda route: route.abort())
     page.goto(f"http://127.0.0.1:{server.server_port}/")
+    # Render a local room without starting a signaling connection.
+    page.evaluate("""async () => {
+        const {renderLobbyRoster} = await import('/src/net/network.js');
+        window.refreshRoster = renderLobbyRoster;
+        gameMode = 'multi';
+        currentRoom = 'KTP6V';
+        playerCustomNames[0] = 'PlayerWithALongName9';
+        document.querySelector('#menu-sections').style.display = 'none';
+        document.querySelector('#lobby-status').style.display = 'block';
+        document.querySelector('#host-controls').style.display = 'flex';
+        renderLobbyRoster();
+    }""")
+    for w,h in SIZES + [(384,758)]:
+        page.set_viewport_size({"width": w, "height": h})
+        page.wait_for_timeout(140)
+        assert page.locator('.room-seat').count() == 4
+        assert page.evaluate("""() => [...document.querySelectorAll(
+            '.room-seat,#host-controls button,.room-head,#start-screen'
+        )].every(el => el.getBoundingClientRect().left >= 0 &&
+            el.getBoundingClientRect().right <= innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1)"""), w
+    page.evaluate("""() => {
+        humanSeats = [0,1,2,3];
+        mySeat = 1;
+        isHost = false;
+        document.querySelector('#host-controls').style.display = 'none';
+        refreshRoster();
+    }""")
+    assert page.locator('.partner-change-btn').is_visible()
+    assert page.locator('.room-seat.human').count() == 4
+    page.evaluate("mySeat = 99; refreshRoster()")
+    assert 'Spectator mode' in page.locator('#lobby-status').inner_text()
+    assert not page.locator('.partner-change-btn').count()
+    page.reload()
     page.locator(".solo").click()
     page.wait_for_function("document.querySelectorAll('#deal-layer .card').length >= 3")
     assert page.evaluate("""() => {
@@ -49,6 +82,29 @@ def check_table(page):
     }""")
     page.wait_for_selector("#bid-modal .bid-chip")
     check_spacing(page, "#bid-modal")
+    # Reproduce a partner winning at 16 and the transition into the next deal.
+    page.set_viewport_size({"width": 384, "height": 758})
+    page.evaluate("""() => {
+        const e = ui.engine;
+        window.auctionSnapshot = {phase:e.phase, highestBidder:e.highestBidder, currentBid:e.currentBid};
+        document.querySelector('#bid-modal').style.display = 'none';
+        Object.assign(e, {phase:'SET_TRUMP', highestBidder:(mySeat+2)%4, currentBid:16});
+        ui.handleRemoteBidUI(e.highestBidder, 16, true);
+        ui.renderStaticBoard();
+    }""")
+    assert "Partner won the bid" in page.locator("#auction-result").inner_text()
+    assert not page.locator("#trick-meta-cluster").is_visible()
+    assert not page.locator(".floating-seat-bid").count()
+    page.evaluate("""() => {
+        ui.engine.phase = 'DEALING_2';
+        ui.renderAuctionResult();
+    }""")
+    assert not page.locator("#auction-result").is_visible()
+    page.evaluate("""() => {
+        Object.assign(ui.engine, window.auctionSnapshot);
+        ui.renderStaticBoard();
+        ui.showBidModal();
+    }""")
     page.locator("#bid-range").click()
     page.locator(".bid-chip").last.click()
     page.wait_for_selector("#trump-modal")
@@ -68,6 +124,14 @@ def check_table(page):
     page.wait_for_selector(".my-cards-row .playable")
     assert page.locator(".my-cards-row .card:visible").count() == 8
     check_spacing(page, "#bottom-action-row")
+    page.evaluate("""() => {
+        autoPlaySeats[mySeat] = true;
+        document.querySelector('#afk-resume-banner').style.display = 'flex';
+    }""")
+    check_spacing(page, '#afk-resume-banner')
+    page.locator('#resume-seat').click()
+    assert page.evaluate("!autoPlaySeats[mySeat]")
+    assert not page.locator('#afk-resume-banner').is_visible()
     for name in ("settings", "stats", "log"):
         page.locator(f"#{name}-icon-btn").click()
         page.locator(f"#{name}-modal .log-modal-close").first.click()

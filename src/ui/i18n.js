@@ -17,9 +17,9 @@ const I18N = {
         offlinePractice: "🤖 Offline Practice",
         singlePlayer: "Play vs AI",
         singlePlayerSub: "Instant Offline Match",
-        startMatch: "🏁 START MATCH (FILL EMPTY WITH AI)",
-        inviteBtn: "🔗 View Invite Link & QR Code",
-        resetLobby: "🔄 Reset Lobby",
+        startMatch: "Start match",
+        inviteBtn: "Invite friends · Link & QR",
+        resetLobby: "Reset room",
         connecting: "Connecting to Royal Room",
         youAreHost: "👑 You are ROOM HOST",
         shareCodeMsg: "Share the code or tap 'Invite' for QR code!",
@@ -107,9 +107,9 @@ const I18N = {
         offlinePractice: "🤖 ऑफलाइन अभ्यास",
         singlePlayer: "AI के साथ खेलें",
         singlePlayerSub: "तुरंत ऑफलाइन मैच शुरू करें",
-        startMatch: "🏁 खेल शुरू करें (AI जोड़ें)",
-        inviteBtn: "🔗 आमंत्रण लिंक व QR कोड देखें",
-        resetLobby: "🔄 लॉबी रीसेट करें",
+        startMatch: "खेल शुरू करें",
+        inviteBtn: "लिंक और QR कोड भेजें",
+        resetLobby: "लॉबी रीसेट करें",
         connecting: "रॉयल रूम से कनेक्ट हो रहा है",
         youAreHost: "👑 आप रूम होस्ट हैं",
         shareCodeMsg: "कोड शेयर करें या QR कोड देखने के लिए 'Invite' दबाएं!",
@@ -239,6 +239,9 @@ function applyLanguage() {
     if (el('menu-offline-title')) el('menu-offline-title').innerText = t.offlinePractice;
     if (el('btn-ai-title')) el('btn-ai-title').innerText = t.singlePlayer;
     if (el('btn-ai-sub')) el('btn-ai-sub').innerText = t.singlePlayerSub;
+    if (el('sub-status')) el('sub-status').textContent = currentLang === 'hi' ? 'AI आपकी जगह खेल रहा है' : 'AI is playing for you';
+    if (el('resume-seat')) el('resume-seat').textContent = currentLang === 'hi' ? 'खुद खेलें' : 'Take over';
+    if (el('btn-back-menu')) el('btn-back-menu').textContent = currentLang === 'hi' ? 'मेन्यू पर लौटें' : 'Back to menu';
     if (el('btn-start-match')) el('btn-start-match').innerText = t.startMatch;
     if (el('btn-view-invite')) el('btn-view-invite').innerText = t.inviteBtn;
     if (el('btn-reset-lobby')) el('btn-reset-lobby').innerText = t.resetLobby;

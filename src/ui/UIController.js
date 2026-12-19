@@ -188,36 +188,8 @@ export class UIController {
     }
 
     handleRemoteBidUI(pIndex, val, won) {
-        let t = I18N[currentLang] || I18N.en;
-        let partnerIdx = mySeat === 99 ? 2 : (mySeat + 2) % 4;
-        let pDir = COMPASS_FULL[pIndex];
-        let pDirName = currentLang === 'hi' ? (t.dirs && t.dirs[pDir] ? t.dirs[pDir] : pDir) : pDir;
-        let isPartner = (pIndex === partnerIdx && mySeat !== 99);
-        let isSelf = (pIndex === mySeat && mySeat !== 99);
-        let name = this.playerNames[pIndex] || pDirName;
-
-        let isPass = (val === 'Pass');
-        let type = won ? 'won' : (isSelf ? 'self' : (isPartner ? 'partner' : 'opponent'));
-
-        if (won) {
-            let winPrefix = isPartner ? `🤝 ${t.partnerLabel.replace('{dir}', pDirName)}` : (isSelf ? `👑 ${this._escapeHtml(myNickname || 'YOU')}` : `⚔️ ${this._escapeHtml(name)}`);
-            let displayVal = `🎯 ${t.partnerWonBid} (${val})`;
-            playSound('trump_select');
-            if (!isSelf) {
-                this.triggerBidSplash(pIndex, winPrefix, displayVal, 'won');
-            }
-            this.showSeatFloatingBid(pIndex, val, true);
-        } else if (isPass) {
-            playSound('pass');
-            this.showSeatFloatingBid(pIndex, 'Pass', false);
-        } else {
-            playSound('bid');
-            this.showSeatFloatingBid(pIndex, val, false);
-        }
-
-        if (this.engine.phase === 'BIDDING') {
-            this.renderStaticBoard();
-        }
+        playSound(won ? 'trump_select' : val === 'Pass' ? 'pass' : 'bid');
+        if (this.engine.phase === 'BIDDING') this.renderStaticBoard();
     }
 
     updatePlayerNames() {
@@ -289,111 +261,28 @@ export class UIController {
         }
     }
 
-    triggerBidSplash(pIndex, title, value, type = 'partner') {
-        const splash = document.getElementById('partner-bid-splash');
-        if (!splash) return;
-        const titleEl = document.getElementById('partner-splash-title');
-        const valEl = document.getElementById('partner-splash-val');
-        
-        splash.className = `type-${type}`;
-        if (titleEl) titleEl.innerHTML = title;
-        if (valEl) valEl.innerHTML = value;
-        splash.classList.add('show');
-        if (window.gsap) {
-            gsap.fromTo(splash, 
-                { scale: 0.65, y: -20, opacity: 0 },
-                { scale: 1, y: 0, opacity: 1, duration: 0.32, ease: "back.out(1.6)" }
-            );
-        }
-        if (this.splashTimer) clearTimeout(this.splashTimer);
-        this.splashTimer = setTimeout(() => {
-            if (window.gsap) {
-                gsap.to(splash, {
-                    scale: 0.85,
-                    opacity: 0,
-                    duration: 0.22,
-                    ease: "power2.in",
-                    onComplete: () => splash.classList.remove('show')
-                });
-            } else {
-                splash.classList.remove('show');
-            }
-        }, 2600);
-    }
-
-    triggerPartnerBidSplash(title, value) {
-        this.triggerBidSplash(2, title, value, 'partner');
-    }
-
-    showSeatFloatingBid(pIndex, val, won) {
-        const positions = ['bottom', 'right', 'top', 'left'];
-        let visualPos = getVisualPosition(pIndex);
-        const seatEl = document.getElementById(`player-${positions[visualPos]}`);
-        if (!seatEl) return;
-        const badgeEl = seatEl.querySelector('.player-badge');
-        if (!badgeEl) return;
-
-        // Remove any previous floating bid on this seat
-        const prev = badgeEl.querySelector('.floating-seat-bid');
-        if (prev) prev.remove();
-
-        let t = I18N[currentLang] || I18N.en;
-        let isPass = (val === 'Pass');
-        let type = won ? 'won' : (isPass ? 'pass' : 'bid');
-
-        const floatEl = document.createElement('div');
-        floatEl.className = `floating-seat-bid pos-${positions[visualPos]} type-${type}`;
-
-        if (won) {
-            floatEl.innerHTML = `
-                <div class="float-bid-sub">🎯 ${t.partnerWonBid || 'WON BID'}</div>
-                <div class="float-bid-main">${val}</div>
-            `;
-        } else if (isPass) {
-            floatEl.innerHTML = `
-                <div class="float-bid-main">⏭️ ${t.partnerPassed || 'PASSED'}</div>
-            `;
-        } else {
-            floatEl.innerHTML = `
-                <div class="float-bid-sub">💰 ${t.bidding || 'BIDS'}</div>
-                <div class="float-bid-main">${val}</div>
-            `;
-        }
-
-        badgeEl.appendChild(floatEl);
-
-        let pos = positions[visualPos];
-        let startY = (pos === 'bottom') ? 12 : (pos === 'top' ? -12 : 0);
-        let startX = (pos === 'right') ? -12 : (pos === 'left' ? 12 : 0);
-
-        if (window.gsap) {
-            gsap.fromTo(floatEl,
-                { scale: 0.45, opacity: 0, x: startX, y: startY },
-                { 
-                    scale: 1, 
-                    opacity: 1, 
-                    x: 0, 
-                    y: 0, 
-                    duration: 0.38, 
-                    ease: "back.out(2)"
-                }
-            );
-            setTimeout(() => {
-                if (floatEl.parentNode) {
-                    gsap.to(floatEl, {
-                        scale: 0.8,
-                        opacity: 0,
-                        y: (pos === 'bottom' ? -12 : (pos === 'top' ? 12 : 0)),
-                        x: (pos === 'right' ? -12 : (pos === 'left' ? 12 : 0)),
-                        duration: 0.35,
-                        ease: "power2.in",
-                        onComplete: () => floatEl.remove()
-                    });
-                }
-            }, 2600);
-        } else {
-            setTimeout(() => floatEl.remove(), 2600);
-        }
+    renderAuctionResult() {
+        const result = document.getElementById('auction-result');
+        const { phase, highestBidder, currentBid } = this.engine;
+        const visible = phase === 'SET_TRUMP' && highestBidder >= 0 && highestBidder !== mySeat;
+        document.getElementById('trick-meta-cluster').hidden = phase === 'SET_TRUMP';
+        result.hidden = !visible;
+        if (!visible) return;
+        const hi = currentLang === 'hi';
+        const dir = COMPASS_FULL[highestBidder];
+        const seat = hi ? I18N.hi.dirs[dir] : dir;
+        const partner = mySeat !== 99 && highestBidder === (mySeat + 2) % 4;
+        result.dataset.team = partner ? 'partner' : 'other';
+        const title = partner ? (hi ? 'साथी' : 'Partner') : seat;
+        const lines = [
+            partner ? seat : (hi ? 'बोली' : 'Auction'),
+            hi ? `${title} ने बोली जीती` : `${title} won the bid`,
+            hi ? 'तुरुप चुन रहे हैं…' : 'Choosing secret trump…',
+            String(currentBid)
+        ];
+        result.querySelectorAll('small,strong,span,b').forEach((node, i) => {
+            if (node.textContent !== lines[i]) node.textContent = lines[i];
+        });
     }
 
     renderLog(msg) {
@@ -1067,20 +956,7 @@ export class UIController {
         if (typeof updateScreenMetrics === 'function') updateScreenMetrics();
         updateTopCompassBar();
 
-        // Dismiss lingering bid popups and splashes on turn change
-        if (this.engine.phase === 'BIDDING') {
-            document.querySelectorAll('.floating-seat-bid').forEach(el => {
-                let badge = el.closest('.player-badge');
-                if (badge && badge.classList.contains('active-turn')) {
-                    el.remove();
-                }
-            });
-            const splash = document.getElementById('partner-bid-splash');
-            let partnerSeatIdx = (mySeat === 99) ? 2 : (mySeat + 2) % 4;
-            if (splash && this.engine.currentTurn !== partnerSeatIdx) {
-                splash.classList.remove('show');
-            }
-        }
+        this.renderAuctionResult();
 
         let showT1First = (mySeat === 0 || mySeat === 2 || mySeat === 99);
         const t1GamePtsEl = document.getElementById('t1-game-pts');
@@ -1194,7 +1070,6 @@ export class UIController {
             }
 
             const activeBubble = el.querySelector('.speech-bubble');
-            const activeFloatBid = el.querySelector('.floating-seat-bid');
             if (actualPlayerIndex === mySeat && mySeat !== 99 && this.isCardDragging) {
                 this.isCardDragging = false;
             }
@@ -1202,7 +1077,6 @@ export class UIController {
             el.innerHTML = `<div class="${badgeClass}">${safePlayerName}${bidderCrown} <span class="card-cnt" id="badge-cnt-${actualPlayerIndex}">${displayedCount}</span></div>${bidBadge}`; 
             const badgeEl = el.querySelector('.player-badge');
             if (activeBubble) el.appendChild(activeBubble);
-            if (activeFloatBid && badgeEl) badgeEl.appendChild(activeFloatBid);
             if (badgeEl) this.updateTurnUrgencyRing(badgeEl, isCurrent, actualPlayerIndex);
             
             if (actualPlayerIndex === mySeat && mySeat !== 99) {
@@ -2744,48 +2618,22 @@ export class UIController {
         let hand = this.engine.players[mySeat] || [];
         let handPts = hand.reduce((s, c) => s + ((c && typeof c.value === 'number') ? c.value : 0), 0);
         let t = I18N[currentLang] || I18N.en;
-        let evalTemplate = (t && t.handPoints) ? t.handPoints : (currentLang === 'hi' ? 'आपके 4 पत्तों के अंक: {pts} अंक' : 'Your 4-Card Hand Points: {pts} pts');
-        
-        const bidTitleEl = document.getElementById('bid-modal-title');
-        const bidHighLabelEl = document.getElementById('bid-high-label');
-        const bidHandEvalEl = document.getElementById('bid-hand-eval');
-        if (bidTitleEl) bidTitleEl.innerText = t.placeBid || 'Place Your Bid';
-        if (bidHighLabelEl) bidHighLabelEl.innerText = t.currentHighBid || 'Current High Bid:';
-        if (bidHandEvalEl) {
-            if (hand.length === 4 && handPts === 0) {
-                let zeroNotice = currentLang === 'hi' ? ' (री-शफल उपलब्ध)' : ' (Reshuffle Available)';
-                bidHandEvalEl.innerHTML = `<span style="color:#fca5a5; font-weight:800;">⚠️ ${evalTemplate.replace('{pts}', 0)}${zeroNotice}</span>`;
-            } else {
-                bidHandEvalEl.innerText = evalTemplate.replace('{pts}', handPts);
-            }
-        }
+        const hi = currentLang === 'hi';
+        const opening = this.engine.highestBidder < 0;
+        document.getElementById('bid-modal-title').textContent = hi ? t.placeBid : 'Place your bid';
+        document.getElementById('bid-high-label').textContent = opening
+            ? (hi ? 'न्यूनतम बोली' : 'Minimum bid') : (hi ? 'ऊँची बोली' : 'High bid');
+        document.getElementById('current-high-bid').textContent = opening ? '16' : this.engine.currentBid;
+        document.getElementById('bid-hand-eval').textContent = hi
+            ? `हाथ में ${handPts} अंक` : `Your hand · ${handPts} ${handPts === 1 ? 'pt' : 'pts'}`;
 
         const modalReshuffleBtn = document.getElementById('modal-reshuffle-btn');
         if (modalReshuffleBtn) {
             modalReshuffleBtn.innerText = t.reshuffleZeroPts || '🔄 Reshuffle Deck (0 Pts Hand)';
             modalReshuffleBtn.style.display = (hand.length === 4 && handPts === 0) ? 'block' : 'none';
         }
-        const curHighBidEl = document.getElementById('current-high-bid');
-        if (curHighBidEl) curHighBidEl.innerText = this.engine.currentBid === 15 ? t.noneMin16 : this.engine.currentBid;
-        const passBtnEl = document.getElementById('modal-pass-btn');
-        if (passBtnEl) passBtnEl.innerText = t.passTurn;
-
-        // Partner bid indicator inside modal
-        let partnerIndex = mySeat === 99 ? 2 : (mySeat + 2) % 4;
-        let pBid = (this.engine.playerBids && this.engine.playerBids[partnerIndex] !== undefined) ? this.engine.playerBids[partnerIndex] : null;
-        let pDir = COMPASS_FULL[partnerIndex];
-        let pDirName = currentLang === 'hi' ? (t.dirs && t.dirs[pDir] ? t.dirs[pDir] : pDir) : pDir;
-        let pText = document.getElementById('modal-partner-text');
-        if (pText) {
-            let pLabel = t.partnerLabel.replace('{dir}', pDirName);
-            if (pBid === 'Pass') {
-                pText.innerHTML = `🤝 ${pLabel}: <span style="color:#94a3b8; font-weight:800;">${t.passedSkipped || t.partnerPassed}</span>`;
-            } else if (typeof pBid === 'number') {
-                pText.innerHTML = `🤝 ${pLabel}: <span style="color:var(--gold-bright); font-weight:900;">${t.partnerBid.replace('{val}', pBid)}</span>`;
-            } else {
-                pText.innerHTML = `🤝 ${pLabel}: <span style="color:#cbd5e1;">${t.partnerWaiting}</span>`;
-            }
-        }
+        document.getElementById('modal-pass-btn').textContent = hi ? t.passTurn : 'Pass';
+        const partnerIndex = (mySeat + 2) % 4;
 
         // Live 4-seat Auction Status Grid
         const historyRow = document.getElementById('modal-bid-history-row');
@@ -2799,18 +2647,15 @@ export class UIController {
                 badge.className = `bid-seat-badge ${isP ? 'partner' : ''}`;
                 if (this.engine.currentTurn === i) badge.classList.add('active-turn');
                 
-                let sLabel = isMe ? 'YOU' : (isP ? 'PARTNER' : COMPASS_SHORT[i]);
-                let actionText = '...';
-                if (sBid === 'Pass') {
-                    badge.classList.add('passed');
-                    actionText = 'Pass';
-                } else if (typeof sBid === 'number') {
-                    badge.classList.add('bid-placed');
-                    actionText = `Bid ${sBid}`;
-                } else if (this.engine.currentTurn === i) {
-                    actionText = 'Turn';
-                }
-                badge.innerHTML = `<span>${sLabel}</span><span class="seat-action">${actionText}</span>`;
+                const label = isMe ? (hi ? 'आप' : 'You') : isP ? (hi ? 'साथी' : 'Partner')
+                    : hi ? t.dirs[COMPASS_FULL[i]] : ['South','East','North','West'][i];
+                const passed = sBid === 'Pass';
+                const leading = this.engine.highestBidder === i;
+                badge.classList.toggle('leading', leading);
+                badge.classList.toggle('passed', passed);
+                const action = passed ? (hi ? 'पास' : 'Pass') : typeof sBid === 'number'
+                    ? sBid : isMe ? (hi ? 'बारी' : 'Turn') : '—';
+                badge.innerHTML = `<span>${label}</span><span class="seat-action">${action}</span>`;
                 historyRow.appendChild(badge);
             }
         }
@@ -2832,6 +2677,7 @@ export class UIController {
                     opts.appendChild(chip);
                 }
                 toggle.hidden = min + 8 > 28;
+                toggle.setAttribute('aria-controls', 'bid-options');
                 toggle.textContent = high ? `‹ ${min}–${min + 7}` : min + 8 === 28 ? '28 ›' : `${min + 8}–28 ›`;
                 toggle.onclick = () => renderRange(!high);
             };
@@ -2912,7 +2758,6 @@ export class UIController {
         if (this._aiWatchdogTimer) { clearTimeout(this._aiWatchdogTimer); this._aiWatchdogTimer = null; }
         if (this._botTellTimer) { clearTimeout(this._botTellTimer); this._botTellTimer = null; }
         if (this.humanBidTimeout) { clearTimeout(this.humanBidTimeout); this.humanBidTimeout = null; }
-        if (this.splashTimer) { clearTimeout(this.splashTimer); this.splashTimer = null; }
         if (this._peekTimer) { clearTimeout(this._peekTimer); this._peekTimer = null; }
         this.isAIThinking = false;
         this.animatingTrick = false;

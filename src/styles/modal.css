@@ -1,138 +1,27 @@
 /* ==================== MULTIPLAYER LOBBY ROSTER & TURN TIMER STYLES ==================== */
-.lobby-roster-card {
-    background: rgba(8, 24, 15, 0.94);
-    border: 1.5px solid var(--gold-primary);
-    border-radius: 14px;
-    padding: 12px 14px;
-    margin: 8px 0 10px 0;
-    text-align: left;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.6);
-}
-.lobby-roster-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid rgba(229, 193, 88, 0.25);
-    padding-bottom: 6px;
-    margin-bottom: 8px;
-    font-size: 0.8rem;
-    font-weight: 800;
-    color: var(--gold-bright);
-}
-.lobby-teams-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin-bottom: 10px;
-}
-.lobby-team-column {
-    background: rgba(0, 0, 0, 0.45);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 10px;
-    padding: 8px 10px;
-}
-.lobby-team-column.team1 { border-left: 3px solid var(--team1-blue); }
-.lobby-team-column.team2 { border-left: 3px solid var(--team2-coral); }
-.lobby-team-title {
-    font-size: 0.72rem;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 4px;
-    color: var(--gold-primary);
-}
-.lobby-player-slot {
-    font-size: 0.74rem;
-    color: #e2e8f0;
-    padding: 5px 8px;
-    margin: 4px 0;
-    border-radius: 8px;
-    background: rgba(15, 23, 42, 0.6);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    transition: all 0.2s ease;
-}
-.lobby-player-slot.me {
-    border-color: rgba(56, 189, 248, 0.6);
-    background: rgba(14, 116, 144, 0.24);
-}
-.lobby-player-slot.is-host {
-    border-color: rgba(229, 193, 88, 0.65);
-    background: rgba(229, 193, 88, 0.12);
-    box-shadow: 0 0 10px rgba(229, 193, 88, 0.25);
-}
-.slot-dir-badge {
-    font-size: 0.65rem;
-    font-weight: 800;
-    padding: 2px 6px;
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.1);
-    color: #94a3b8;
-    white-space: nowrap;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-}
-.slot-dir-badge.dir-south { color: #38bdf8; background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.3); }
-.slot-dir-badge.dir-north { color: #bae6fd; background: rgba(186, 230, 253, 0.15); border: 1px solid rgba(186, 230, 253, 0.3); }
-.slot-dir-badge.dir-east { color: #fb7185; background: rgba(251, 113, 133, 0.15); border: 1px solid rgba(251, 113, 133, 0.3); }
-.slot-dir-badge.dir-west { color: #fda4af; background: rgba(253, 164, 175, 0.15); border: 1px solid rgba(253, 164, 175, 0.3); }
-
-.slot-identity {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    flex: 1;
-}
-.slot-avatar { font-size: 0.82rem; }
-.slot-player-name {
-    font-weight: 700;
-    color: #f1f5f9;
-}
-.lobby-player-slot.me .slot-player-name {
-    color: var(--gold-bright);
-}
-.slot-tags {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-}
-.slot-tag-host {
-    font-size: 0.62rem;
-    font-weight: 900;
-    padding: 1px 6px;
-    border-radius: 6px;
-    background: linear-gradient(135deg, #e5c158, #ca8a04);
-    color: #000;
-    box-shadow: 0 0 8px rgba(229, 193, 88, 0.5);
-    letter-spacing: 0.3px;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-}
-.slot-tag-you {
-    font-size: 0.6rem;
-    font-weight: 800;
-    padding: 1px 5px;
-    border-radius: 5px;
-    background: #0284c7;
-    color: #fff;
-}
-.partner-selection-box {
-    background: rgba(229, 193, 88, 0.1);
-    border: 1px dashed rgba(229, 193, 88, 0.4);
-    border-radius: 10px;
-    padding: 8px 10px;
-    font-size: 0.75rem;
-    line-height: 1.35;
-    margin-top: 6px;
-}
+#start-screen:has(.lobby-roster-card) .club-stage {grid-template-columns:minmax(0,1fr);width:min(100%,460px);padding:16px 0}
+#start-screen:has(.lobby-roster-card) :is(.showpiece,#pwa-install-btn) {display:none!important}
+#start-screen .club-panel:has(.lobby-roster-card) {padding:clamp(12px,4vw,24px);width:100%;min-width:0}
+#start-screen #lobby-status:has(.lobby-roster-card) {margin:0;padding:0;border:none;background:none;width:100%;min-width:0}
+.lobby-roster-card {text-align:left;overflow-wrap:anywhere;font:500 14px var(--club-font);color:#edf6f0}
+.room-head,.room-team h3,.room-tools {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.room-head {margin-bottom:14px}
+.room-head small,.room-team h3 {font:700 11px var(--club-font);text-transform:uppercase;letter-spacing:.12em;color:#adc9bf}
+.room-head strong {display:block;letter-spacing:.12em;font:600 28px Georgia;color:#ffe3a6;user-select:text}
+.room-head>span {background:#90efcd15;color:#a7efd8;font-size:12px;padding:7px 11px;border-radius:20px;white-space:nowrap}
+.room-team {--team:#94d9ff;background:#00161466;border:1px solid #ffffff1a;border-radius:13px;padding:11px 13px 3px;margin-bottom:10px}
+.room-team+.room-team {--team:#ffafb4}
+.room-team h3 {color:var(--team);margin:0 0 3px}
+.room-seat {display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:6px;align-items:center;min-height:39px;padding:6px 0}
+.room-seat+.room-seat {border-top:1px solid #ffffff12}
+.room-seat span {font-size:12px;color:#b6ccc6}
+.room-seat:not(.human) strong {color:#9fb8b3;font-weight:500}
+.room-seat small {color:#ffe2a4;font-weight:700;font-size:11px;text-align:right;max-width:80px}
+.lobby-roster-card p {color:#bfd6ce;text-align:center;font-size:12px;margin:10px 0}
+.lobby-roster-card .partner-change-btn {width:100%;min-height:42px}
+#start-screen #host-controls {gap:9px;margin-top:14px;min-width:0}
+#host-controls .room-tools button {flex:1;min-width:0;background:none;color:#c4d8d2;border:none;min-height:42px;cursor:pointer;font:600 13px var(--club-font)}
+#host-controls .room-tools button:hover {color:#ffdc9a}
 .partner-change-btn {
     background: linear-gradient(135deg, #e5c158, #ca8a04);
     color: #000;
@@ -730,36 +619,6 @@
     display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 2500; opacity: 0; pointer-events: none;
     box-shadow: 0 0 50px rgba(0, 0, 0, 0.85), 0 0 30px var(--gold-glow);
 }
-#partner-bid-splash {
-    position: fixed; top: var(--table-center-y, 44%); left: 50%; transform: translate(-50%, -50%) scale(0);
-    background: linear-gradient(135deg, rgba(10, 25, 40, 0.96), rgba(4, 12, 22, 0.98));
-    border: 2px solid var(--team1-blue); border-radius: 16px; padding: clamp(8px, 1.8vh, 12px) clamp(14px, 4vw, 22px);
-    text-align: center; z-index: 2500; opacity: 0; transition: all 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
-    pointer-events: none; max-width: calc(100vw - 24px); width: clamp(210px, 82vw, 320px);
-    box-shadow: 0 10px 35px rgba(0,0,0,0.85);
-}
-#partner-bid-splash.show { transform: translate(-50%, -50%) scale(1); opacity: 1; }
-#partner-bid-splash.type-partner {
-    border-color: var(--team1-blue);
-    box-shadow: 0 0 32px rgba(56, 189, 248, 0.6), 0 12px 30px rgba(0,0,0,0.85);
-    background: linear-gradient(135deg, rgba(8, 28, 48, 0.97), rgba(3, 12, 24, 0.98));
-}
-#partner-bid-splash.type-opponent {
-    border-color: var(--team2-coral);
-    box-shadow: 0 0 32px rgba(251, 113, 133, 0.6), 0 12px 30px rgba(0,0,0,0.85);
-    background: linear-gradient(135deg, rgba(48, 12, 20, 0.97), rgba(22, 4, 8, 0.98));
-}
-#partner-bid-splash.type-self {
-    border-color: var(--gold-primary);
-    box-shadow: 0 0 32px rgba(229, 193, 88, 0.6), 0 12px 30px rgba(0,0,0,0.85);
-    background: linear-gradient(135deg, rgba(32, 26, 8, 0.97), rgba(16, 12, 3, 0.98));
-}
-#partner-bid-splash.type-won {
-    border-color: #4ade80;
-    box-shadow: 0 0 45px rgba(74, 222, 128, 0.7), 0 12px 30px rgba(0,0,0,0.85);
-    background: linear-gradient(135deg, rgba(6, 36, 18, 0.97), rgba(2, 16, 8, 0.98));
-}
-
 .modal-bid-history-row {
     display: flex; justify-content: space-between; gap: 4px;
     background: rgba(0,0,0,0.5); border: 1px solid rgba(229, 193, 88, 0.28);
