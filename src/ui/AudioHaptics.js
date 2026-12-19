@@ -5,6 +5,10 @@
 let audioCtx = null;
 let noiseBuffer = null;
 let soundEnabled = true;
+try {
+    const savedSound = (typeof localStorage !== 'undefined') ? localStorage.getItem('twenty_eight_sound_enabled') : null;
+    if (savedSound === 'false') soundEnabled = false;
+} catch (e) {}
 
 function triggerHaptic(type) {
     if (typeof navigator === 'undefined' || !('vibrate' in navigator) || typeof navigator.vibrate !== 'function') return;
@@ -36,17 +40,26 @@ function getAudioContext() {
     return audioCtx;
 }
 
+const _unlockEvents = ['click', 'touchstart', 'touchend', 'keydown'];
+function _onUnlockGesture() {
+    unlockAudio();
+    if (audioCtx && audioCtx.state === 'running' && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        _unlockEvents.forEach(evt => window.removeEventListener(evt, _onUnlockGesture));
+    }
+}
 function unlockAudio() {
     const ctx = getAudioContext();
     if (ctx && ctx.state === 'suspended') {
-        ctx.resume().catch(() => {});
+        ctx.resume().then(() => {
+            if (ctx.state === 'running' && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+                _unlockEvents.forEach(evt => window.removeEventListener(evt, _onUnlockGesture));
+            }
+        }).catch(() => {});
     }
 }
-if (typeof window !== 'undefined') {
-    ['click', 'touchstart', 'touchend', 'keydown'].forEach(evt => {
-        window.addEventListener(evt, () => {
-            unlockAudio();
-        }, { passive: true });
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    _unlockEvents.forEach(evt => {
+        window.addEventListener(evt, _onUnlockGesture, { passive: true });
     });
 }
 
@@ -387,6 +400,11 @@ function playSound(type) {
 
 function toggleAudio() {
     soundEnabled = !soundEnabled;
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem('twenty_eight_sound_enabled', soundEnabled ? 'true' : 'false');
+        }
+    } catch (e) {}
     const btn = document.getElementById('sound-btn');
     if (btn) btn.innerText = soundEnabled ? '🔊' : '🔇';
 }

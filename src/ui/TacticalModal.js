@@ -201,5 +201,6 @@ function showGameToast(msg, durationMs) {
 
 export {
     toggleTacticalReportCard,
-    renderTacticalReportCard
+    renderTacticalReportCard,
+    showGameToast
 };

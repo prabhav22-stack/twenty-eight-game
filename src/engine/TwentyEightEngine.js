@@ -7,7 +7,8 @@ import { ISMCTS } from './ISMCTS.js';
 import { TwentyEightDDS, DDS_SUITS, DDS_RANKS, DDS_RANK_VALUES, DDS_RANK_POWERS, DDS_SUIT_MASKS } from '../dds/TwentyEightDDS.js';
 import { playSound } from '../ui/AudioHaptics.js';
 import { currentLang } from '../ui/i18n.js';
-import { recordMatchInCareer } from '../ui/stats.js';
+import { recordMatchInCareer, recordPairDeclaredInCareer } from '../ui/stats.js';
+import { broadcastNetMessage } from '../net/network.js';
 
 const COMPASS_FULL = ['South', 'East', 'North', 'West'];
 
@@ -601,6 +602,10 @@ export class TwentyEightEngine {
             this.log(`👑 Player ${pIndex} declared Royal K-Q Pair! Target raised from ${oldBid} to ${this.currentBid} (+${diff} pts).`);
         }
         this.lastPairDeclaration = { player: pIndex, team, oldBid, newBid: this.currentBid, suit: this.trumpSuit };
+        const humanSeatIdx = (typeof mySeat !== 'undefined' && mySeat !== 99 && mySeat >= 0 && mySeat < 4) ? mySeat : 0;
+        if (pIndex === humanSeatIdx) {
+            try { recordPairDeclaredInCareer(); } catch (e) {}
+        }
     }
 
     canRevealTrump(pIndex) {
@@ -854,7 +859,8 @@ export class TwentyEightEngine {
                 movePriors: mathPriors ? mathPriors.movePriors : null,
                 trumpPriors: mathPriors ? mathPriors.trumpSuitPriors : null,
                 opponentProfile: oppProfile,
-                numRollouts: rollouts
+                numRollouts: rollouts,
+                difficulty: (typeof currentDifficulty !== 'undefined' && currentDifficulty) ? currentDifficulty : 'medium'
             });
             if (bestIdx !== undefined && bestIdx !== null && validIndices.includes(bestIdx)) {
                 return { reveal: false, index: bestIdx };
@@ -1162,10 +1168,11 @@ export class TwentyEightEngine {
 
             let t1PtsSoFar = t.t1TotalAfter || 0;
             let remainingPar = 0;
-            if (snap && snap.hands && i < this.roundTricks.length - 1) {
+            let nextSnap = (this.trickSnapshots && this.trickSnapshots[i + 1]) ? this.trickSnapshots[i + 1] : null;
+            if (nextSnap && nextSnap.hands && i < this.roundTricks.length - 1) {
                 try {
                     let nextLead = (t.winningPlayer !== undefined) ? t.winningPlayer : (t.plays && t.plays[0] ? t.plays[0].player : 0);
-                    remainingPar = TwentyEightDDS.solvePar(snap.hands, nextLead, trumpIdx, this.trumpRevealed);
+                    remainingPar = TwentyEightDDS.solvePar(nextSnap.hands, nextLead, trumpIdx, this.trumpRevealed);
                 } catch (e) {}
             }
             let currentECE = (t1PtsSoFar + remainingPar) - team1Target;

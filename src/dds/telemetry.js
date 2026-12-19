@@ -51,10 +51,11 @@ export function calculateRoundTelemetry(engine, humanSeat = 0, currentLang = 'en
 
         let t1PtsSoFar = t.t1TotalAfter || 0;
         let remainingPar = 0;
-        if (snap && snap.hands && i < roundTricks.length - 1 && trumpIdx >= 0) {
+        let nextSnap = (engine.trickSnapshots && engine.trickSnapshots[i + 1]) ? engine.trickSnapshots[i + 1] : null;
+        if (nextSnap && nextSnap.hands && i < roundTricks.length - 1 && trumpIdx >= 0) {
             try {
                 let nextLead = (t.winningPlayer !== undefined) ? t.winningPlayer : (t.plays && t.plays[0] ? t.plays[0].player : 0);
-                remainingPar = TwentyEightDDS.solvePar(snap.hands, nextLead, trumpIdx, engine.trumpRevealed);
+                remainingPar = TwentyEightDDS.solvePar(nextSnap.hands, nextLead, trumpIdx, engine.trumpRevealed);
             } catch (e) {}
         }
         let currentECE = (t1PtsSoFar + remainingPar) - team1Target;

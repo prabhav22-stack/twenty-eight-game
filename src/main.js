@@ -65,6 +65,7 @@ import {
 } from './net/network.js';
 
 // 3. UI, Audio & Settings Modules
+import { toggleTacticalReportCard, renderTacticalReportCard, showGameToast } from './ui/TacticalModal.js';
 import { RenderQueue } from './ui/RenderQueue.js';
 import { UIController, getTurnDurationMs } from './ui/UIController.js';
 import { 
@@ -228,6 +229,9 @@ window.closeShareModal = closeShareModal;
 window.copyInviteLink = copyInviteLink;
 window.openHandoverModal = openHandoverModal;
 window.closeHandoverModal = closeHandoverModal;
+window.closePartnerChangeModal = closePartnerChangeModal;
+window.closePartnerRejectedModal = closePartnerRejectedModal;
+window.showGameToast = showGameToast;
 window.copyHandoverLink = copyHandoverLink;
 window.leaveSeatToAI = leaveSeatToAI;
 window.cancelTakeoverPrompt = cancelTakeoverPrompt;
@@ -244,11 +248,13 @@ window.exitToMainMenu = exitToMainMenu;
 window.reconnectSavedSession = reconnectSavedSession;
 window.dismissSavedSession = dismissSavedSession;
 window.setDifficulty = setDifficulty;
+window.setDifficultyUI = setDifficultyUI;
 window.cycleDifficulty = cycleDifficulty;
 window.setOrientationUI = setOrientationUI;
 window.toggleTableOrientation = toggleTableOrientation;
 window.updateTopCompassBar = updateTopCompassBar;
 window.setSpeedUI = setSpeedUI;
+window.updateTableSpeedUI = updateTableSpeedUI;
 window.cycleTableSpeed = cycleTableSpeed;
 window.setTimerVisibilityUI = setTimerVisibilityUI;
 window.setLanguage = setLanguage;
@@ -283,6 +289,8 @@ function initApp() {
     checkSavedSessionOnLoad();
     checkUrlTakeover();
     applyLanguage();
+    const soundBtn = document.getElementById('sound-btn');
+    if (soundBtn) soundBtn.innerText = soundEnabled ? '🔊' : '🔇';
     refreshLucideIcons();
     initVanillaTilt();
 }

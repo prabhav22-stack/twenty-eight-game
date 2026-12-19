@@ -12,9 +12,9 @@ self.onmessage = function (e) {
             const par = TwentyEightDDS.solvePar(hands, lead, trumpSuitIdx, trumpRevealed);
             self.postMessage({ id, success: true, result: par });
         } else if (type === 'EVAL_EQUITIES') {
-            const { hands, trickCards, leadSuitIdx, trumpSuitIdx, trumpRevealed, candidateCards, parBaseline } = payload;
+            const { hands, turnPlayer, trickCards, trumpSuitIdx, trumpRevealed, candidateCards, options } = payload;
             const equities = TwentyEightDDS.evaluateMoveEquities(
-                hands, trickCards, leadSuitIdx, trumpSuitIdx, trumpRevealed, candidateCards, parBaseline
+                hands, turnPlayer, trickCards, trumpSuitIdx, trumpRevealed, candidateCards, options
             );
             self.postMessage({ id, success: true, result: equities });
         } else if (type === 'EVAL_TRICK_INCREMENTAL') {

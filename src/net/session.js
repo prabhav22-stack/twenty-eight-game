@@ -2,6 +2,8 @@
  * session.js - Player Identity, Session Persistence & Seat Handover
  * Manages unique player IDs, reconnect tokens, URL takeover parameters, and QR codes.
  */
+import { sendNetMessage, broadcastNetMessage } from './network.js';
+import { showGameToast } from '../ui/TacticalModal.js';
 // ==================== SEAT HANDOVER & QR CODE TAKEOVER ====================
 function openHandoverModal() {
     if (mySeat === 99 || gameMode !== 'multi') {

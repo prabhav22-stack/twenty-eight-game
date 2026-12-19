@@ -63,7 +63,7 @@ export class TwentyEightDDS {
         return ids;
     }
 
-    static evalTrickWinner(trickPlays, trumpSuitIdx, trumpRevealed) {
+    static evalTrickWinner(trickPlays, trumpSuitIdx, trumpRevealed, trickLen = trickPlays.length) {
         let winPlay = trickPlays[0];
         let winCardId = winPlay.cardId;
         let winSuit = winCardId >> 3;
@@ -71,7 +71,7 @@ export class TwentyEightDDS {
         let leadSuit = winSuit;
         let winIsTrump = trumpRevealed && (trumpSuitIdx >= 0) && (winSuit === trumpSuitIdx);
 
-        for (let i = 1; i < trickPlays.length; i++) {
+        for (let i = 1; i < trickLen; i++) {
             const play = trickPlays[i];
             const cid = play.cardId;
             const suit = cid >> 3;
@@ -105,32 +105,53 @@ export class TwentyEightDDS {
         const hands = new Uint32Array(handsBitmask);
         let turn = startPlayer;
         let t1Pts = 0;
+        const trick = [
+            { player: 0, cardId: 0 },
+            { player: 0, cardId: 0 },
+            { player: 0, cardId: 0 },
+            { player: 0, cardId: 0 }
+        ];
 
         while (hands[0] !== 0 || hands[1] !== 0 || hands[2] !== 0 || hands[3] !== 0) {
-            const trick = [];
             let leadSuitIdx = -1;
+            let trickLen = 0;
 
             for (let seat = 0; seat < 4; seat++) {
-                const player = (turn + seat) % 4;
+                const player = (turn + seat) & 3;
                 const legalMask = TwentyEightDDS.getLegalMovesMask(hands[player], leadSuitIdx);
-                const legalIds = TwentyEightDDS.getCardIdsFromMask(legalMask);
-                if (legalIds.length === 0) continue;
+                if (legalMask === 0) continue;
 
-                let chosenId = legalIds[0];
-                if (legalIds.length > 1) {
-                    const rnd = Math.floor(Math.random() * legalIds.length);
-                    chosenId = legalIds[rnd];
+                // Count set bits and pick a random one with zero array allocations
+                let count = 0;
+                let m = legalMask;
+                while (m !== 0) { count++; m &= (m - 1); }
+                let pickIdx = count > 1 ? Math.floor(Math.random() * count) : 0;
+                let chosenId = 0;
+                m = legalMask;
+                while (m !== 0) {
+                    const lowest = m & (-m);
+                    if (pickIdx === 0) {
+                        chosenId = 31 - Math.clz32(lowest);
+                        break;
+                    }
+                    pickIdx--;
+                    m ^= lowest;
                 }
 
                 hands[player] ^= (1 << chosenId);
-                trick.push({ player, cardId: chosenId });
+                trick[trickLen].player = player;
+                trick[trickLen].cardId = chosenId;
+                trickLen++;
                 if (seat === 0) leadSuitIdx = chosenId >> 3;
             }
 
-            if (trick.length === 4) {
-                const winPlay = TwentyEightDDS.evalTrickWinner(trick, trumpSuitIdx, trumpRevealed);
-                let pts = 0;
-                for (let p of trick) pts += DDS_RANK_VALUES[p.cardId & 7];
+            if (trickLen === 4) {
+                const winPlay = TwentyEightDDS.evalTrickWinner(trick, trumpSuitIdx, trumpRevealed, 4);
+                const pts =
+                    DDS_RANK_VALUES[trick[0].cardId & 7] +
+                    DDS_RANK_VALUES[trick[1].cardId & 7] +
+                    DDS_RANK_VALUES[trick[2].cardId & 7] +
+                    DDS_RANK_VALUES[trick[3].cardId & 7];
                 if (winPlay.player === 0 || winPlay.player === 2) t1Pts += pts;
                 turn = winPlay.player;
             } else {
@@ -140,64 +161,100 @@ export class TwentyEightDDS {
         return t1Pts;
     }
 
-    static solve(hands, turnPlayer, currentTrick, trumpSuitIdx, trumpRevealed, alpha, beta, tt, depth = 0) {
-        if (hands[0] === 0 && hands[1] === 0 && hands[2] === 0 && hands[3] === 0 && currentTrick.length === 0) {
+    static solveBuf(hands, turnPlayer, trickBuf, trickLen, trumpSuitIdx, trumpRevealed, alpha, beta, tt, depth = 0) {
+        if (hands[0] === 0 && hands[1] === 0 && hands[2] === 0 && hands[3] === 0 && trickLen === 0) {
             return 0;
         }
 
+        const alphaOrig = alpha;
+        const betaOrig = beta;
+
         let trickKey = 0;
-        for (let i = 0; i < currentTrick.length; i++) {
-            trickKey = (trickKey << 8) | (currentTrick[i].player << 5) | (currentTrick[i].cardId & 31);
+        for (let i = 0; i < trickLen; i++) {
+            trickKey = (trickKey << 8) | (trickBuf[i].player << 5) | (trickBuf[i].cardId & 31);
         }
-        const ttKey = `${hands[0]}_${hands[1]}_${hands[2]}_${hands[3]}_${turnPlayer}_${trickKey}`;
-        if (tt && tt.has(ttKey)) {
-            return tt.get(ttKey);
+        const ttKey = `${hands[0] >>> 0},${hands[1] >>> 0},${hands[2] >>> 0},${hands[3] >>> 0},${turnPlayer},${trickLen},${trickKey >>> 0}`;
+        if (tt) {
+            const entry = tt.get(ttKey);
+            if (entry !== undefined) {
+                if (entry.flag === 0) return entry.val; // EXACT
+                if (entry.flag === 1 && entry.val > alpha) alpha = entry.val; // LOWER
+                else if (entry.flag === 2 && entry.val < beta) beta = entry.val; // UPPER
+                if (alpha >= beta) return entry.val;
+            }
         }
 
         const isTeam1 = (turnPlayer === 0 || turnPlayer === 2);
-        const leadSuitIdx = (currentTrick.length > 0) ? (currentTrick[0].cardId >> 3) : -1;
+        const leadSuitIdx = (trickLen > 0) ? (trickBuf[0].cardId >> 3) : -1;
         const legalMask = TwentyEightDDS.getLegalMovesMask(hands[turnPlayer], leadSuitIdx);
         const legalIds = TwentyEightDDS.getCardIdsFromMask(legalMask);
 
         if (legalIds.length === 0) return 0;
 
-        legalIds.sort((a, b) => {
-            const vA = DDS_RANK_VALUES[a & 7];
-            const vB = DDS_RANK_VALUES[b & 7];
-            return isTeam1 ? (vB - vA) : (vA - vB);
-        });
+        if (legalIds.length > 1) {
+            legalIds.sort((a, b) => {
+                const vA = DDS_RANK_VALUES[a & 7];
+                const vB = DDS_RANK_VALUES[b & 7];
+                if (vA !== vB) return isTeam1 ? (vB - vA) : (vA - vB);
+                const pA = DDS_RANK_POWERS[a & 7];
+                const pB = DDS_RANK_POWERS[b & 7];
+                return isTeam1 ? (pB - pA) : (pA - pB);
+            });
+        }
 
         let bestVal = isTeam1 ? -Infinity : Infinity;
+        const slot = trickBuf[trickLen];
 
-        for (const cid of legalIds) {
+        for (let k = 0; k < legalIds.length; k++) {
+            const cid = legalIds[k];
             hands[turnPlayer] ^= (1 << cid);
-            const nextTrick = currentTrick.concat([{ player: turnPlayer, cardId: cid }]);
+            slot.player = turnPlayer;
+            slot.cardId = cid;
+            const nextLen = trickLen + 1;
             let score = 0;
 
-            if (nextTrick.length === 4) {
-                const winnerPlay = TwentyEightDDS.evalTrickWinner(nextTrick, trumpSuitIdx, trumpRevealed);
-                let trickPts = 0;
-                for (let p of nextTrick) trickPts += DDS_RANK_VALUES[p.cardId & 7];
+            if (nextLen === 4) {
+                const winnerPlay = TwentyEightDDS.evalTrickWinner(trickBuf, trumpSuitIdx, trumpRevealed, 4);
+                const trickPts =
+                    DDS_RANK_VALUES[trickBuf[0].cardId & 7] +
+                    DDS_RANK_VALUES[trickBuf[1].cardId & 7] +
+                    DDS_RANK_VALUES[trickBuf[2].cardId & 7] +
+                    DDS_RANK_VALUES[trickBuf[3].cardId & 7];
                 const ptsForTeam1 = (winnerPlay.player === 0 || winnerPlay.player === 2) ? trickPts : 0;
 
-                const restScore = TwentyEightDDS.solve(
+                // Save and restore 4-slot trick state is unnecessary because recursive calls write from index 0
+                // and overwrite all 4 slots? Wait: save trickBuf before recursing at index 0!
+                const p0 = trickBuf[0].player, c0 = trickBuf[0].cardId;
+                const p1 = trickBuf[1].player, c1 = trickBuf[1].cardId;
+                const p2 = trickBuf[2].player, c2 = trickBuf[2].cardId;
+                const p3 = trickBuf[3].player, c3 = trickBuf[3].cardId;
+
+                const restScore = TwentyEightDDS.solveBuf(
                     hands,
                     winnerPlay.player,
-                    [],
+                    trickBuf,
+                    0,
                     trumpSuitIdx,
                     trumpRevealed,
-                    alpha,
-                    beta,
+                    alpha - ptsForTeam1,
+                    beta - ptsForTeam1,
                     tt,
                     depth + 1
                 );
+
+                trickBuf[0].player = p0; trickBuf[0].cardId = c0;
+                trickBuf[1].player = p1; trickBuf[1].cardId = c1;
+                trickBuf[2].player = p2; trickBuf[2].cardId = c2;
+                trickBuf[3].player = p3; trickBuf[3].cardId = c3;
+
                 score = ptsForTeam1 + restScore;
             } else {
-                const nextPlayer = (turnPlayer + 1) % 4;
-                score = TwentyEightDDS.solve(
+                const nextPlayer = (turnPlayer + 1) & 3;
+                score = TwentyEightDDS.solveBuf(
                     hands,
                     nextPlayer,
-                    nextTrick,
+                    trickBuf,
+                    nextLen,
                     trumpSuitIdx,
                     trumpRevealed,
                     alpha,
@@ -223,12 +280,33 @@ export class TwentyEightDDS {
         }
 
         if (tt && tt.size < 100000) {
-            tt.set(ttKey, bestVal);
+            let flag = 0; // EXACT
+            if (bestVal <= alphaOrig) flag = 2; // UPPER bound (fail-low)
+            else if (bestVal >= betaOrig) flag = 1; // LOWER bound (fail-high)
+            tt.set(ttKey, { val: bestVal, flag });
         }
         return bestVal;
     }
 
-    static evaluateMoveEquities(handsArray, turnPlayer, currentTrickCards, trumpSuitIdx, trumpRevealed, candidateCards) {
+    static solve(hands, turnPlayer, currentTrick, trumpSuitIdx, trumpRevealed, alpha, beta, tt, depth = 0) {
+        const trickBuf = [
+            { player: 0, cardId: 0 },
+            { player: 0, cardId: 0 },
+            { player: 0, cardId: 0 },
+            { player: 0, cardId: 0 }
+        ];
+        const trickLen = currentTrick ? Math.min(4, currentTrick.length) : 0;
+        for (let i = 0; i < trickLen; i++) {
+            trickBuf[i].player = currentTrick[i].player;
+            trickBuf[i].cardId = currentTrick[i].cardId;
+        }
+        return TwentyEightDDS.solveBuf(hands, turnPlayer, trickBuf, trickLen, trumpSuitIdx, trumpRevealed, alpha, beta, tt, depth);
+    }
+
+    static evaluateMoveEquities(handsArray, turnPlayer, currentTrickCards, trumpSuitIdx, trumpRevealed, candidateCards, options = null) {
+        const exactThreshold = (options && typeof options.exactThreshold === 'number') ? options.exactThreshold : 16;
+        const rolloutSamples = (options && typeof options.rolloutSamples === 'number') ? options.rolloutSamples : 32;
+
         const hands = new Uint32Array(4);
         let totalCards = 0;
         for (let i = 0; i < 4; i++) {
@@ -242,7 +320,6 @@ export class TwentyEightDDS {
             cardId: (typeof tc.card === 'number') ? tc.card : TwentyEightDDS.cardToId(tc.card)
         }));
 
-        const isTeam1 = (turnPlayer === 0 || turnPlayer === 2);
         const equities = {};
         const leadSuitIdx = (currentTrick.length > 0) ? (currentTrick[0].cardId >> 3) : -1;
         const legalMask = TwentyEightDDS.getLegalMovesMask(hands[turnPlayer], leadSuitIdx);
@@ -252,23 +329,39 @@ export class TwentyEightDDS {
             ? candidateCards.map(c => (typeof c === 'number' ? c : TwentyEightDDS.cardToId(c))).filter(id => (legalMask & (1 << id)))
             : legalIds;
 
-        if (totalCards <= 20) {
+        if (totalCards <= exactThreshold) {
             const tt = new Map();
+            const trickBuf = [
+                { player: 0, cardId: 0 },
+                { player: 0, cardId: 0 },
+                { player: 0, cardId: 0 },
+                { player: 0, cardId: 0 }
+            ];
             for (const cid of cardsToTest) {
+                for (let i = 0; i < currentTrick.length; i++) {
+                    trickBuf[i].player = currentTrick[i].player;
+                    trickBuf[i].cardId = currentTrick[i].cardId;
+                }
                 hands[turnPlayer] ^= (1 << cid);
-                const nextTrick = currentTrick.concat([{ player: turnPlayer, cardId: cid }]);
+                trickBuf[currentTrick.length].player = turnPlayer;
+                trickBuf[currentTrick.length].cardId = cid;
+                const nextLen = currentTrick.length + 1;
                 let score = 0;
 
-                if (nextTrick.length === 4) {
-                    const winnerPlay = TwentyEightDDS.evalTrickWinner(nextTrick, trumpSuitIdx, trumpRevealed);
-                    let trickPts = 0;
-                    for (let p of nextTrick) trickPts += DDS_RANK_VALUES[p.cardId & 7];
+                if (nextLen === 4) {
+                    const winnerPlay = TwentyEightDDS.evalTrickWinner(trickBuf, trumpSuitIdx, trumpRevealed, 4);
+                    const trickPts =
+                        DDS_RANK_VALUES[trickBuf[0].cardId & 7] +
+                        DDS_RANK_VALUES[trickBuf[1].cardId & 7] +
+                        DDS_RANK_VALUES[trickBuf[2].cardId & 7] +
+                        DDS_RANK_VALUES[trickBuf[3].cardId & 7];
                     const ptsForTeam1 = (winnerPlay.player === 0 || winnerPlay.player === 2) ? trickPts : 0;
 
-                    score = ptsForTeam1 + TwentyEightDDS.solve(
+                    score = ptsForTeam1 + TwentyEightDDS.solveBuf(
                         hands,
                         winnerPlay.player,
-                        [],
+                        trickBuf,
+                        0,
                         trumpSuitIdx,
                         trumpRevealed,
                         -Infinity,
@@ -277,11 +370,12 @@ export class TwentyEightDDS {
                         0
                     );
                 } else {
-                    const nextPlayer = (turnPlayer + 1) % 4;
-                    score = TwentyEightDDS.solve(
+                    const nextPlayer = (turnPlayer + 1) & 3;
+                    score = TwentyEightDDS.solveBuf(
                         hands,
                         nextPlayer,
-                        nextTrick,
+                        trickBuf,
+                        nextLen,
                         trumpSuitIdx,
                         trumpRevealed,
                         -Infinity,
@@ -296,7 +390,7 @@ export class TwentyEightDDS {
                 equities[`${cardObj.rank}${cardObj.suit}`] = score;
             }
         } else {
-            const numSamples = 40;
+            const numSamples = rolloutSamples;
             for (const cid of cardsToTest) {
                 hands[turnPlayer] ^= (1 << cid);
                 const nextTrick = currentTrick.concat([{ player: turnPlayer, cardId: cid }]);
@@ -304,7 +398,7 @@ export class TwentyEightDDS {
 
                 for (let s = 0; s < numSamples; s++) {
                     let sTrickPts = 0;
-                    let nextPlayer = (turnPlayer + 1) % 4;
+                    let nextPlayer = (turnPlayer + 1) & 3;
                     if (nextTrick.length === 4) {
                         const win = TwentyEightDDS.evalTrickWinner(nextTrick, trumpSuitIdx, trumpRevealed);
                         let pts = 0;
@@ -323,7 +417,7 @@ export class TwentyEightDDS {
                             const pick = lIds[Math.floor(Math.random() * lIds.length)];
                             tempHands[curP] ^= (1 << pick);
                             fillTrick.push({ player: curP, cardId: pick });
-                            curP = (curP + 1) % 4;
+                            curP = (curP + 1) & 3;
                         }
                         const win = TwentyEightDDS.evalTrickWinner(fillTrick, trumpSuitIdx, trumpRevealed);
                         let pts = 0;
@@ -350,9 +444,15 @@ export class TwentyEightDDS {
             let m = hands[i];
             while (m !== 0) { totalCards++; m &= (m - 1); }
         }
-        if (totalCards <= 20) {
+        if (totalCards <= 16) {
             const tt = new Map();
-            return TwentyEightDDS.solve(hands, turnPlayer, [], trumpSuitIdx, trumpRevealed, -Infinity, Infinity, tt, 0);
+            const trickBuf = [
+                { player: 0, cardId: 0 },
+                { player: 0, cardId: 0 },
+                { player: 0, cardId: 0 },
+                { player: 0, cardId: 0 }
+            ];
+            return TwentyEightDDS.solveBuf(hands, turnPlayer, trickBuf, 0, trumpSuitIdx, trumpRevealed, -Infinity, Infinity, tt, 0);
         } else {
             let total = 0;
             for (let i = 0; i < 50; i++) {

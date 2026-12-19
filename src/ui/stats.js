@@ -66,6 +66,12 @@ function recordMatchInCareer(isWin, humanBidder, bidWon, currentBid, trickPtsSco
     saveCareerStats(s);
 }
 
+function recordPairDeclaredInCareer() {
+    let s = getCareerStats();
+    s.pairsDeclared = (s.pairsDeclared || 0) + 1;
+    saveCareerStats(s);
+}
+
 function openStatsModal() {
     let s = getCareerStats();
     let modal = document.getElementById('stats-modal');
@@ -99,6 +105,7 @@ export {
     saveCareerStats,
     getEloRankTitle,
     recordMatchInCareer,
+    recordPairDeclaredInCareer,
     openStatsModal,
     closeStatsModal
 };

@@ -13,6 +13,8 @@ import {
 } from './session.js';
 import { playSound, triggerHaptic } from '../ui/AudioHaptics.js';
 import { I18N, currentLang } from '../ui/i18n.js';
+import { updateTableSpeedUI } from '../ui/settings.js';
+import { showGameToast } from '../ui/TacticalModal.js';
 
 function getTeamDisplayName(teamNum) {
     let s1 = (teamNum === 1) ? 0 : 1;

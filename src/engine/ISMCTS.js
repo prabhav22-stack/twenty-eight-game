@@ -24,7 +24,8 @@ export class ISMCTS {
             movePriors = null,
             trumpPriors = null,
             opponentProfile = null,
-            numRollouts = 60
+            numRollouts = 60,
+            difficulty = 'medium'
         } = params;
 
         if (!validIndices || validIndices.length === 0) return 0;
@@ -102,14 +103,18 @@ export class ISMCTS {
         }
         handCounts[playerIdx] = hand.length;
 
-        // Upgrade 1: Hybrid Search - Exact Double Dummy Solver for Endgame (Tricks 4-8, <= 5 cards)
-        if (hand.length <= 5 && hand.length > 1) {
+        // Upgrade 1: Hybrid Search - Exact Double Dummy Solver for Endgame (<= 5 cards) with difficulty throttling & time budget
+        if (hand.length <= 5 && hand.length > 1 && difficulty !== 'easy') {
             try {
                 const moveScores = {};
                 for (let idx of validIndices) moveScores[idx] = 0;
-                const numWorlds = 20;
+                const numWorlds = (difficulty === 'hard') ? 10 : 6;
+                const budgetMs = (difficulty === 'hard') ? 40 : 25;
+                const nowFn = (typeof performance !== 'undefined' && performance.now) ? () => performance.now() : () => Date.now();
+                const ddsDeadline = nowFn() + budgetMs;
 
                 for (let w = 0; w < numWorlds; w++) {
+                    if (w > 0 && nowFn() >= ddsDeadline) break;
                     const sampledTrump = trumpRevealed ? trumpSuit : (inference ? inference.sampleSecretTrump(trumpPriors) : (trumpSuit || '♠'));
                     const sTrumpIdx = DDS_SUITS.indexOf(sampledTrump);
                     const simHands = inference
@@ -123,7 +128,8 @@ export class ISMCTS {
                         trickCards,
                         sTrumpIdx,
                         trumpRevealed,
-                        candidateCardObjs
+                        candidateCardObjs,
+                        { exactThreshold: 16, rolloutSamples: 16 }
                     );
 
                     for (let idx of validIndices) {

@@ -5,7 +5,7 @@
 import { RenderQueue } from './RenderQueue.js';
 import { playSound, triggerHaptic, getAudioContext } from './AudioHaptics.js';
 import { BackendAPI } from '../net/BackendAPI.js';
-import { toggleTacticalReportCard, renderTacticalReportCard } from './TacticalModal.js';
+import { toggleTacticalReportCard, renderTacticalReportCard, showGameToast } from './TacticalModal.js';
 import { updateTopCompassBar, getTeamDisplayName, sendNetMessage, broadcastNetMessage } from '../net/network.js';
 import { I18N, currentLang, SUIT_FULL_NAMES } from './i18n.js';
 import { getVisualPosition, getPlayerAtVisualPosition, updateScreenMetrics, getBotThinkTimeMs } from './settings.js';
@@ -468,6 +468,34 @@ export class UIController {
           .to(packetL, { y: 0, x: 0, rotation: 0, duration: 0.14, ease: "power2.in" }, 0.88);
     }
 
+    playCardFromUI(cardIndex, cardEl = null) {
+        if (uiLocked || this.animatingTrick || this.engine.currentTurn !== mySeat || this.engine.phase !== 'PLAYING') return false;
+        if (typeof mySeat !== 'undefined' && mySeat >= 0 && mySeat < 4) consecutiveTimeouts[mySeat] = 0;
+        if (autoPlaySeats[mySeat]) { this.resumeManualControl(); }
+        uiLocked = true;
+        clearTimeout(window._uiLockSafetyTimer);
+        window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 1500);
+
+        const commitPlay = () => {
+            if (gameMode === 'multi') sendNetMessage({ type: 'PLAY_CARD', player: mySeat, cardIndex: cardIndex });
+            else { this.engine.playCard(mySeat, cardIndex); this.gameLoop(); }
+        };
+
+        if (cardEl && window.gsap) {
+            gsap.to(cardEl, {
+                y: -70,
+                opacity: 0.5,
+                scale: 0.95,
+                duration: 0.16,
+                ease: "power2.in",
+                onComplete: commitPlay
+            });
+        } else {
+            commitPlay();
+        }
+        return true;
+    }
+
     attachDragAndFlick(cardEl, cardIndex, playerIndex) {
         let startX = 0, startY = 0, startTime = 0;
         let isDragging = false, hasMoved = false;
@@ -551,24 +579,7 @@ export class UIController {
                 }
             } else if (!hasMoved) {
                 // Click/tap to play
-                if (typeof mySeat !== 'undefined' && mySeat >= 0 && mySeat < 4) consecutiveTimeouts[mySeat] = 0;
-                uiLocked = true;
-                if (window.gsap) {
-                    gsap.to(cardEl, {
-                        y: -70,
-                        opacity: 0.5,
-                        scale: 0.95,
-                        duration: 0.18,
-                        ease: "power2.in",
-                        onComplete: () => {
-                            if (gameMode === 'multi') sendNetMessage({type:'PLAY_CARD', player: mySeat, cardIndex: cardIndex});
-                            else { this.engine.playCard(mySeat, cardIndex); this.gameLoop(); }
-                        }
-                    });
-                } else {
-                    if (gameMode === 'multi') sendNetMessage({type:'PLAY_CARD', player: mySeat, cardIndex: cardIndex});
-                    else { this.engine.playCard(mySeat, cardIndex); this.gameLoop(); }
-                }
+                this.playCardFromUI(cardIndex, cardEl);
             } else {
                 // Snap back into hand
                 if (window.gsap) {
@@ -1211,6 +1222,7 @@ export class UIController {
                     if (isMyTurnToPlay && !isPlayable) div.classList.add('unplayable');
                     if (isPlayable) {
                         div.classList.add('playable');
+                        div.dataset.cardIndex = String(index);
                         this.attachDragAndFlick(div, index, actualPlayerIndex);
                         // Keyboard index hint overlay
                         const kbdHint = document.createElement('div');
@@ -2293,7 +2305,14 @@ export class UIController {
         if (autoPlaySeats[turnPlayer]) {
             this.stopTurnTimer();
             if (isHost || gameMode === 'ai') {
-                setTimeout(() => {
+                if (this._afkAutoTimer && this._afkAutoSeat === turnPlayer) {
+                    return; // AFK auto-sub move already scheduled for this turn
+                }
+                clearTimeout(this._afkAutoTimer);
+                this._afkAutoSeat = turnPlayer;
+                this._afkAutoTimer = setTimeout(() => {
+                    this._afkAutoTimer = null;
+                    this._afkAutoSeat = -1;
                     if (this.engine.currentTurn === turnPlayer && !this.animatingTrick) {
                         this.executeAFKTimeoutMove(turnPlayer);
                     }
@@ -2399,19 +2418,23 @@ export class UIController {
         }
         const progressPath = ring.querySelector('.turn-ring-circle-progress');
         const label = ring.querySelector('.turn-ring-label');
-        let dashOffset = (1 - ratio) * 100;
-        if (progressPath) progressPath.setAttribute('stroke-dashoffset', dashOffset);
-        if (label) label.innerText = secLeft;
+        const dashOffsetStr = String(Math.round((1 - ratio) * 1000) / 10);
+        if (progressPath && progressPath.dataset.lastOffset !== dashOffsetStr) {
+            progressPath.setAttribute('stroke-dashoffset', dashOffsetStr);
+            progressPath.dataset.lastOffset = dashOffsetStr;
+        }
+        const secStr = String(secLeft);
+        if (label && label.dataset.lastSec !== secStr) {
+            label.innerText = secStr;
+            label.dataset.lastSec = secStr;
+        }
 
-        ring.style.display = 'flex';
-        if (secLeft <= 5) {
-            ring.classList.add('critical');
-            ring.classList.remove('warning');
-        } else if (secLeft <= 10) {
-            ring.classList.add('warning');
-            ring.classList.remove('critical');
-        } else {
-            ring.classList.remove('warning', 'critical');
+        if (ring.style.display !== 'flex') ring.style.display = 'flex';
+        const wantState = (secLeft <= 5) ? 'critical' : ((secLeft <= 10) ? 'warning' : 'normal');
+        if (ring.dataset.urgencyState !== wantState) {
+            ring.dataset.urgencyState = wantState;
+            ring.classList.toggle('critical', wantState === 'critical');
+            ring.classList.toggle('warning', wantState === 'warning');
         }
     }
 
@@ -2425,6 +2448,11 @@ export class UIController {
         if (this.turnCountdownTimer) {
             clearInterval(this.turnCountdownTimer);
             this.turnCountdownTimer = null;
+        }
+        if (this._afkAutoTimer) {
+            clearTimeout(this._afkAutoTimer);
+            this._afkAutoTimer = null;
+            this._afkAutoSeat = -1;
         }
         this.turnTimerSeat = -1;
         document.querySelectorAll('.turn-ring-container').forEach(r => r.style.display = 'none');
@@ -2447,7 +2475,7 @@ export class UIController {
                 showGameToast(`🤖 ${pName} is AFK — AI Auto-Sub active`, 3500);
             }
             if (gameMode === 'multi') {
-                sendNetMessage({ type: 'SEAT_TAKEOVER', seat: player, autoPlay: true });
+                broadcastNetMessage({ type: 'SEAT_TAKEOVER', seat: player, autoPlay: true });
             }
         } else {
             // 1st Timeout: Execute single fallback move, keeping manual control for next turn
@@ -3454,24 +3482,7 @@ export class UIController {
 // QoL UI IMPROVEMENTS JS
 // ===========================
 
-// --- Toast notifications ---
-function showGameToast(msg, durationMs) {
-    durationMs = durationMs || 2200;
-    var container = document.getElementById('game-toast-container');
-    if (!container) return;
-    var toast = document.createElement('div');
-    toast.className = 'game-toast';
-    toast.innerHTML = msg;
-    container.appendChild(toast);
-    requestAnimationFrame(function() {
-        requestAnimationFrame(function() { toast.classList.add('show'); });
-    });
-    setTimeout(function() {
-        toast.classList.add('hiding');
-        toast.classList.remove('show');
-        setTimeout(function() { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 350);
-    }, durationMs);
-}
+// --- Toast notifications (imported from TacticalModal.js) ---
 
 // --- Your Turn Banner ---
 var _yourTurnBannerVisible = false;
@@ -3548,9 +3559,12 @@ if (typeof document !== 'undefined') {
     if (key >= '1' && key <= '8') {
         var idx = parseInt(key) - 1;
         var playableCards = document.querySelectorAll('.my-cards-row .card.playable');
-        if (playableCards[idx]) {
-            playableCards[idx].click();
-            document.body.classList.remove('kbd-mode');
+        if (playableCards[idx] && window.ui && typeof window.ui.playCardFromUI === 'function') {
+            var cardIdx = parseInt(playableCards[idx].dataset.cardIndex, 10);
+            if (!Number.isNaN(cardIdx)) {
+                window.ui.playCardFromUI(cardIdx, playableCards[idx]);
+                document.body.classList.remove('kbd-mode');
+            }
         }
         // Show kbd hints on first press
         document.body.classList.add('kbd-mode');
@@ -3570,22 +3584,30 @@ if (typeof document !== 'undefined') {
 
     // B: Pass bid
     if (key === 'b' || key === 'B') {
-        var passBtn = document.getElementById('modal-pass-btn') || document.getElementById('pass-btn');
+        var passBtn = document.getElementById('modal-pass-btn');
         if (passBtn && passBtn.offsetParent !== null) passBtn.click();
         return;
     }
 
     // Escape: close open modals / drawers
     if (key === 'Escape') {
+        var dismissableModals = ['settings-modal', 'stats-modal', 'share-modal', 'handover-modal', 'partner-change-modal', 'partner-rejected-modal'];
+        for (var mi = 0; mi < dismissableModals.length; mi++) {
+            var mEl = document.getElementById(dismissableModals[mi]);
+            if (mEl && mEl.style.display && mEl.style.display !== 'none') {
+                mEl.style.display = 'none';
+                return;
+            }
+        }
         var logModal = document.getElementById('log-modal');
-        if (logModal && logModal.style.display === 'block' && typeof toggleLogModal === 'function') {
+        if (logModal && (logModal.style.display === 'flex' || logModal.style.display === 'block') && typeof toggleLogModal === 'function') {
             toggleLogModal();
             return;
         }
         var logDrawer = document.getElementById('log-drawer');
-        if (logDrawer && logDrawer.classList.contains('open') && ui && ui.toggleLogDrawer) ui.toggleLogDrawer();
+        if (logDrawer && logDrawer.classList.contains('open') && window.ui && window.ui.toggleLogDrawer) window.ui.toggleLogDrawer();
         var trackerDrawer = document.getElementById('tracker-drawer');
-        if (trackerDrawer && trackerDrawer.classList.contains('open') && ui && ui.toggleTrackerDrawer) ui.toggleTrackerDrawer();
+        if (trackerDrawer && trackerDrawer.classList.contains('open') && window.ui && window.ui.toggleTrackerDrawer) window.ui.toggleTrackerDrawer();
     }
 });
 }

@@ -4,7 +4,8 @@
  */
 import { playSound } from './AudioHaptics.js';
 import { I18N, currentLang, applyLanguage } from './i18n.js';
-import { updateTopCompassBar } from '../net/network.js';
+import { updateTopCompassBar, broadcastNetMessage } from '../net/network.js';
+import { showGameToast } from './TacticalModal.js';
 
 function getVisualPosition(pIndex) {
     if (mySeat === 99 || tableOrientation === 'COMPASS') return pIndex;
@@ -449,10 +450,6 @@ function getBotThinkTimeMs(engine, botSeat, legalCards) {
     let finalDelay = Math.max(isMulti ? 800 : 350, delay + jitter());
     return Math.round(finalDelay * mult);
 }
-
-let soundEnabled = true;
-let audioCtx = null;
-let noiseBuffer = null;
 
 let currentDifficulty = 'medium';
 try {
