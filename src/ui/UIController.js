@@ -125,9 +125,8 @@ export class UIController {
             this.engine.callbacks.onBid = (pIndex, val) => this.handleRemoteBidUI(pIndex, val, false);
             this.engine.callbacks.onBidWon = (pIndex, val) => {
                 if (typeof mySeat !== 'undefined' && pIndex === mySeat && mySeat !== 99) {
-                    // Human winner: Show sole dedicated Bid Won modal, suppress redundant background splash
-                    this.showBidWonModal(pIndex, val);
-                    this.showSeatFloatingBid(pIndex, val, true);
+                    // The suit picker includes the winning bid.
+                    playSound('trump_select');
                 } else {
                     // Remote/Bot winner: Show bid splash banner
                     this.handleRemoteBidUI(pIndex, val, true);
@@ -512,45 +511,6 @@ export class UIController {
         }
     }
 
-    playRiffleShuffleAnimation(dealLayer, callback) {
-        if (!dealLayer || !window.gsap) { callback(); return; }
-
-        const packetL = document.createElement('div');
-        packetL.className = 'shuffle-packet packet-left';
-        const packetR = document.createElement('div');
-        packetR.className = 'shuffle-packet packet-right';
-
-        dealLayer.appendChild(packetL);
-        dealLayer.appendChild(packetR);
-
-        gsap.set([packetL, packetR], { xPercent: -50, yPercent: -50, x: 0, y: 0, scale: 0.92 });
-        const tl = gsap.timeline({
-            onComplete: () => {
-                packetL.remove();
-                packetR.remove();
-                callback();
-            }
-        });
-
-        // 1. Packets split left and right with inwards tilt
-        tl.to(packetL, { x: -48, rotation: -12, scale: 1, duration: 0.32, ease: "power2.out" }, 0)
-          .to(packetR, { x: 48, rotation: 12, scale: 1, duration: 0.32, ease: "power2.out" }, 0);
-
-        // 2. Sound effect: rapid paper riffle
-        tl.add(() => { playSound('shuffle'); }, 0.28);
-
-        // 3. Interlace inwards
-        tl.to(packetL, { x: -6, rotation: -2, duration: 0.52, ease: "power1.inOut" }, 0.32)
-          .to(packetR, { x: 6, rotation: 2, duration: 0.52, ease: "power1.inOut" }, 0.32);
-
-        // 4. Square up
-        tl.to([packetL, packetR], { x: 0, rotation: 0, duration: 0.18, ease: "power2.out" }, 0.84);
-
-        // 5. Deck cut
-        tl.to(packetL, { y: -26, x: 30, rotation: 5, duration: 0.24, ease: "power1.out" }, 1.02)
-          .to(packetL, { y: 0, x: 0, rotation: 0, duration: 0.20, ease: "power2.in" }, 1.26);
-    }
-
     playCardFromUI(cardIndex, cardEl = null) {
         if (uiLocked || this.animatingTrick || this.animatingReveal || this.dealingAnimationActive || mySeat === 99 || this.engine.currentTurn !== mySeat || this.engine.phase !== 'PLAYING') return false;
         if (typeof mySeat !== 'undefined' && mySeat >= 0 && mySeat < 4) consecutiveTimeouts[mySeat] = 0;
@@ -824,9 +784,10 @@ export class UIController {
 
         const isActive = !(this.engine.phase === 'LOBBY' || this.engine.phase === 'BIDDING' || this.engine.phase === 'DEALING_1' || this.engine.highestBidder === -1);
         const isBidderMe = (this.engine.highestBidder === mySeat && mySeat !== 99);
-        const canPeek = isActive && !this.engine.trumpRevealed && isBidderMe;
+        const canPeek = isActive && !!this.engine.trumpSuit && !this.engine.trumpRevealed && isBidderMe;
         const canAskReveal = isActive && !this.engine.trumpRevealed && !isBidderMe && this.engine.canRevealTrump(mySeat);
 
+        headerPill.disabled = !(canPeek || canAskReveal);
         headerPill.style.cursor = (canPeek || canAskReveal) ? 'pointer' : 'default';
         headerPill.title = canPeek ? 'Tap to peek secret trump' : (canAskReveal ? 'Tap to reveal trump' : '');
         if (!headerPill.dataset.vaultBound) {
@@ -836,7 +797,7 @@ export class UIController {
     }
 
     onVaultTokenClick() {
-        if (this.engine.trumpRevealed) return;
+        if (this.engine.trumpRevealed || this.animatingReveal || this.dealingAnimationActive) return;
         if (mySeat === 99 || this.engine.highestBidder !== mySeat) {
             if (mySeat !== 99 && this.engine.canRevealTrump(mySeat)) {
                 this.onAskRevealClick();
@@ -846,7 +807,8 @@ export class UIController {
             return;
         }
         playSound('trump_select');
-        const suit = this.engine.trumpSuit || '♠';
+        const suit = this.engine.trumpSuit;
+        if (!suit) return;
         const isRed = (suit === '♥' || suit === '♦');
         const color = isRed ? '#ef4444' : '#38bdf8';
         const headerPill = document.getElementById('trump-status') || document.getElementById('header-trump-status') || document.getElementById('trump-badge');
@@ -856,27 +818,11 @@ export class UIController {
             headerPill.dataset.lockedHtml = prevHtml;
             headerPill.innerHTML = `👁️ <span style="color:${color}; font-weight:bold;">${suit}</span> (Secret)`;
             this._peekTimer = setTimeout(() => {
-                if (!this.engine.trumpRevealed && headerPill.dataset.lockedHtml) {
+                if (!this.engine.trumpRevealed && this.engine.trumpSuit === suit && this.engine.highestBidder === mySeat && headerPill.dataset.lockedHtml) {
                     headerPill.innerHTML = headerPill.dataset.lockedHtml;
                 }
                 delete headerPill.dataset.lockedHtml;
             }, 1800);
-        }
-    }
-
-    animateVaultUnlock(suit) {
-        const vault = document.getElementById('secret-trump-vault');
-        const inner = vault?.querySelector('.vault-card-inner');
-        if (inner && window.gsap) {
-            gsap.to(inner, {
-                rotationY: 180,
-                scale: 1.25,
-                duration: 0.5,
-                ease: "back.out(2)",
-                onComplete: () => {
-                    gsap.to(inner, { scale: 1.0, duration: 0.25 });
-                }
-            });
         }
     }
 
@@ -999,6 +945,8 @@ export class UIController {
         const winPill = document.getElementById('trick-winner-pill');
         let t = I18N[currentLang] || I18N.en;
 
+        if (this.engine.phase !== 'PLAYING') hideYourTurnBanner();
+        if (this.engine.phase === 'SET_TRUMP') return;
         if (this.engine.phase === 'DEALING_1' || this.engine.phase === 'DEALING_2') {
             this.clearTrickWinnerHalo();
             if (winPill) winPill.style.display = 'none';
@@ -1014,17 +962,6 @@ export class UIController {
         if (this.engine.phase === 'BIDDING') {
             this.clearTrickWinnerHalo();
             if (winPill) winPill.style.display = 'none';
-            let currentTurnName = this.playerNames[this.engine.currentTurn] || COMPASS_FULL[this.engine.currentTurn];
-            let partnerIdx = mySeat === 99 ? 2 : (mySeat + 2) % 4;
-            let isPartnerTurn = (this.engine.currentTurn === partnerIdx && mySeat !== 99);
-            let isMyTurn = (this.engine.currentTurn === mySeat && mySeat !== 99);
-            
-            if (isMyTurn) {
-                if (typeof showYourTurnBanner === 'function') showYourTurnBanner('🎯 YOUR TURN — Place Your Bid', 0);
-            } else {
-                if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner();
-            }
-            
             let highStr = this.engine.highestBidder === -1 ? t.minBid : `🎯 High: ${this.engine.currentBid} (${COMPASS_SHORT[this.engine.highestBidder]})`;
             if (ptsPill) ptsPill.innerHTML = `<span>${highStr}</span>`;
             return;
@@ -1040,7 +977,7 @@ export class UIController {
             if (ptsPill) ptsPill.innerHTML = `<span>💰 ${potLabel}: 0 ${ptsWord}</span>`;
             // Show your-turn banner if it's human's lead
             if (this.engine.currentTurn === mySeat && mySeat !== 99) {
-                if (typeof showYourTurnBanner === 'function') showYourTurnBanner('✨ YOUR TURN — Lead a Card', 0);
+                if (typeof showYourTurnBanner === 'function') showYourTurnBanner(currentLang === 'hi' ? 'आपकी बारी · चाल चलें' : 'Your turn · Lead a card', 0);
                 if (typeof showKbdHintBar === 'function') showKbdHintBar();
             } else {
                 if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner();
@@ -1094,16 +1031,13 @@ export class UIController {
                 let myHand = this.engine.players[mySeat] || [];
                 let leadSuit = this.engine.leadSuit || (this.engine.trickCards[0] && this.engine.trickCards[0].card ? this.engine.trickCards[0].card.suit : null);
                 let hasLead = leadSuit ? myHand.some(c => c && c.suit === leadSuit) : true;
-                let canReveal = this.engine.canRevealTrump(mySeat);
 
-                let turnMsg = '';
-                if (!hasLead && leadSuit) {
-                    turnMsg = (currentLang === 'hi')
-                        ? `✨ आपकी बारी • ${leadSuit} नहीं है`
-                        : `✨ YOUR TURN • Void in ${leadSuit}`;
-                } else {
-                    turnMsg = (currentLang === 'hi') ? '✨ आपकी बारी • चाल का रंग' : '✨ YOUR TURN • Follow Suit';
-                }
+                const hi = currentLang === 'hi';
+                const mustTrump = this.engine.justRevealedBy === mySeat && myHand.some(c => c.suit === this.engine.trumpSuit);
+                const turnMsg = hasLead
+                    ? (hi ? `${leadSuit} चलें` : `Follow ${t.suits[leadSuit] || leadSuit}`)
+                    : mustTrump ? (hi ? 'तुरुप चलें' : `Play trump · ${this.engine.trumpSuit}`)
+                    : (hi ? `${leadSuit} नहीं है` : `Void in ${leadSuit}`);
                 if (typeof showYourTurnBanner === 'function') showYourTurnBanner(turnMsg, 0);
             } else {
                 if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner();
@@ -1197,12 +1131,12 @@ export class UIController {
             if (this.engine.trumpRevealed) {
                 if (trumpStatusEl) {
                     const suit = this.engine.trumpSuit || '♠';
-                    const suitColor = (suit === '♥' || suit === '♦') ? '#ef4444' : '#38bdf8';
+                    const suitColor = (suit === '♥' || suit === '♦') ? '#ff969d' : '#acdeff';
                     trumpStatusEl.style.display = 'inline-block';
-                    trumpStatusEl.innerHTML = `${t.trump}: <span style="color:${suitColor}; font-size:0.95rem; font-weight:bold;">${suit}</span>`;
+                    trumpStatusEl.innerHTML = `${t.trump} · <strong style="color:${suitColor}">${t.suits[suit]}</strong>`;
                 }
             } else if (mySeat === this.engine.highestBidder && this.engine.trumpSuit) {
-                const suit = this.engine.trumpSuit; const suitColor = (suit === '♥' || suit === '♦') ? '#ef4444' : '#38bdf8';
+                const suit = this.engine.trumpSuit; const suitColor = (suit === '♥' || suit === '♦') ? '#ff969d' : '#acdeff';
                 if (trumpStatusEl) {
                     trumpStatusEl.style.display = 'inline-block';
                     trumpStatusEl.innerHTML = `${t.trump}: <span style="color:${suitColor}; font-size:0.95rem; font-weight:bold;">${suit}</span> (${currentLang === 'hi' ? 'गुप्त' : 'Secret'})`;
@@ -1336,6 +1270,7 @@ export class UIController {
                     // Trump glow after reveal
                     if (this.engine.trumpRevealed && card.suit === this.engine.trumpSuit) {
                         div.classList.add('is-trump-card');
+                        div.title = I18N[currentLang].trump;
                     }
                     row.appendChild(div);
                 });
@@ -1367,249 +1302,80 @@ export class UIController {
     }
 
     playHumanDealAnimation(onComplete) {
-        if (reduceMotion()) { onComplete(); return; }
         const board = document.getElementById('board');
-        if (!board) { if (onComplete) onComplete(); return; }
+        if (!board || reduceMotion() || !board.animate) return onComplete();
 
         this.clearActiveDealAnimation();
-        const dealToken = this._dealAnimSeq;
-        this.dealFlyerTimers = [];
-        this._dealFlyersBuilt = true;
-
-        let dealLayer = document.getElementById('deal-layer');
-        if (!dealLayer) {
-            dealLayer = document.createElement('div');
-            dealLayer.id = 'deal-layer';
-            dealLayer.style.cssText = 'position:absolute; inset:0; pointer-events:none; z-index:125; overflow:hidden;';
-            board.appendChild(dealLayer);
-        }
-        dealLayer.innerHTML = '';
-
-        const startDealingFlyers = () => {
-            if (dealToken !== this._dealAnimSeq) return;
-        // 1. Spawn 3D Center Dealer Deck (anchored with xPercent/yPercent)
-        const deckEl = document.createElement('div');
-        deckEl.className = 'dealer-deck';
-        let badgeText = this.engine.phase === 'DEALING_2' ? (currentLang === 'hi' ? 'अंतिम राउंड' : 'Final Round') : (currentLang === 'hi' ? 'न्यूनतम बोली: 16' : 'Min Bid: 16');
-        deckEl.innerHTML = `<div class="dealer-deck-badge">${badgeText}</div>`;
-        dealLayer.appendChild(deckEl);
-
-        if (window.gsap) {
-            gsap.fromTo(deckEl, 
-                { xPercent: -50, yPercent: -50, scale: 0.6, opacity: 0, rotation: -8 },
-                { xPercent: -50, yPercent: -50, scale: 1, opacity: 1, rotation: 0, duration: 0.28, ease: "back.out(1.5)" }
-            );
-        }
-
-        // 2. Identify seat positions relative to board
-        const positions = ['bottom', 'right', 'top', 'left'];
-        const boardRect = board.getBoundingClientRect();
-        const centerOriginX = boardRect.width * 0.5;
-        const tableCenterRatio = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--table-center-y')) / 100) || (window.innerWidth <= 680 ? 0.48 : 0.42);
-        const centerOriginY = boardRect.height * tableCenterRatio;
-
-        const seatTargets = [];
-        for (let i = 0; i < 4; i++) {
-            let actualPlayerIndex = getPlayerAtVisualPosition(i);
-            const el = document.getElementById(`player-${positions[i]}`);
-            let destX = 0, destY = 0;
-            if (el) {
-                const r = el.getBoundingClientRect();
-                destX = (r.left + r.width / 2) - boardRect.left - centerOriginX;
-                destY = (r.top + r.height / 2) - boardRect.top - centerOriginY;
-            } else {
-                if (i === 0) destY = boardRect.height * 0.45;
-                else if (i === 1) destX = boardRect.width * 0.42;
-                else if (i === 2) destY = -boardRect.height * 0.35;
-                else if (i === 3) destX = -boardRect.width * 0.42;
-            }
-            seatTargets.push({ visualPos: i, actualPlayerIndex, destX, destY });
-        }
-
-        // 3. Build human clockwise dealing sequence (4 rounds x 4 seats = 16 cards)
-        let dealSpeedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
-        let cardStartIndex = (this.engine.phase === 'DEALING_2') ? 4 : 0;
-        let cardInterval = 0.16 * dealSpeedMult;
-        let cardFlightDuration = 0.46;
-        let isMobile = window.innerWidth <= 680;
-        let totalCardsInHand = (this.engine.phase === 'DEALING_2') ? 8 : 4;
-        let mid = (totalCardsInHand - 1) / 2;
-
-        for (let round = 0; round < 4; round++) {
-            for (let s = 0; s < 4; s++) {
-                let seatInfo = seatTargets[s];
-                let cardIndex = cardStartIndex + round;
-                let dealDelay = (round * 4 + s) * cardInterval + 0.22 * dealSpeedMult;
-
-                let fTimer = setTimeout(() => {
-                    if (dealToken !== this._dealAnimSeq) return;
-                    const flyer = document.createElement('div');
-                    let isMe = (seatInfo.actualPlayerIndex === mySeat && mySeat !== 99);
-
-                    // Locate destination card slot in the seat's DOM hand
-                    const targetCardEl = document.querySelector(`[data-seat="${seatInfo.actualPlayerIndex}"][data-card-idx="${cardIndex}"]`);
-                    let destX = seatInfo.destX;
-                    let destY = seatInfo.destY;
-                    let endRot = 0;
-
-                    if (targetCardEl) {
-                        const targetRect = targetCardEl.getBoundingClientRect();
-                        destX = (targetRect.left + targetRect.width / 2) - boardRect.left - centerOriginX;
-                        destY = (targetRect.top + targetRect.height / 2) - boardRect.top - centerOriginY;
-                    }
-
-                    if (isMe) {
-                        let myCards = this.engine.players[mySeat] || [];
-                        let cardData = myCards[cardIndex] || { rank: '?', suit: '♠', value: 0 };
-                        let isRed = (cardData.suit === '♥' || cardData.suit === '♦' || cardData.suit === 'hearts' || cardData.suit === 'diamonds');
-                        let ptBadge = cardData.value > 0 ? `<div class="card-pt-badge">+${cardData.value}</div>` : '';
-                        flyer.className = `card dealing-card-flyer ${isRed ? 'red' : 'black'}`;
-                        flyer.innerHTML = `
-                            ${ptBadge}
-                            <div class="card-corner"><span>${cardData.rank}</span><span class="corner-suit">${cardData.suit}</span></div>
-                            <div class="card-center-suit">${cardData.suit}</div>
-                            <div class="card-corner bottom"><span>${cardData.rank}</span><span class="corner-suit">${cardData.suit}</span></div>
-                        `;
-                        let offset = cardIndex - mid;
-                        let isShortScreen = window.innerHeight < 600;
-                        endRot = offset * (isMobile ? (isShortScreen ? 1.6 : 2.2) : 2.8);
-                    } else {
-                        flyer.className = 'card card-back dealing-card-flyer opp-flyer';
-                        endRot = (seatInfo.visualPos === 1 ? 6 : (seatInfo.visualPos === 3 ? -6 : 0)) + (Math.random() - 0.5) * 4;
-                    }
-
-                    dealLayer.appendChild(flyer);
-
-                    // Soft deal slide audio & dealer deck recoil
-                    playSound('deal');
-                    if (window.gsap) {
-                        gsap.fromTo(deckEl, 
-                            { xPercent: -50, yPercent: -50, scale: 0.96 }, 
-                            { xPercent: -50, yPercent: -50, scale: 1, duration: 0.08, ease: "power1.out" }
-                        );
-                    }
-
-                    // Seamless transition: reveal card in hand the instant flyer lands
-                    const onCardLanded = () => {
-                        if (dealToken !== this._dealAnimSeq) {
-                            flyer.remove();
-                            return;
-                        }
-                        const liveTarget = document.querySelector(`.hand [data-seat="${seatInfo.actualPlayerIndex}"][data-card-idx="${cardIndex}"]`) || targetCardEl;
-                        if (liveTarget) {
-                            liveTarget.style.visibility = 'visible';
-                            liveTarget.style.opacity = '1';
-                            if (isMe) {
-                                liveTarget.style.transform = 'rotate(var(--rot)) translateY(var(--y-lift))';
-                            } else {
-                                liveTarget.style.transform = 'translate3d(0, 0, 0)';
-                            }
-                            if (window.gsap) {
-                                gsap.fromTo(liveTarget,
-                                    { scale: 1.08 },
-                                    { scale: 1, duration: 0.16, ease: "power2.out", clearProps: "scale", onComplete: () => {
-                                        if (dealToken !== this._dealAnimSeq) return;
-                                        liveTarget.style.transform = isMe
-                                            ? 'rotate(var(--rot)) translateY(var(--y-lift))'
-                                            : 'translate3d(0, 0, 0)';
-                                    }}
-                                );
-                            }
-                        }
-                        const badgeCnt = document.getElementById(`badge-cnt-${seatInfo.actualPlayerIndex}`);
-                        if (badgeCnt) badgeCnt.textContent = cardIndex + 1;
-                        flyer.remove();
-                    };
-
-                    if (window.gsap) {
-                        gsap.fromTo(flyer,
-                            { 
-                                xPercent: -50, 
-                                yPercent: -50, 
-                                x: 0, 
-                                y: 0, 
-                                scale: 0.85, 
-                                rotation: (Math.random() - 0.5) * 8, 
-                                opacity: 0.95 
-                            },
-                            { 
-                                xPercent: -50, 
-                                yPercent: -50, 
-                                x: destX, 
-                                y: destY, 
-                                scale: 1, 
-                                rotation: endRot, 
-                                opacity: 1, 
-                                duration: cardFlightDuration, 
-                                ease: "power2.out",
-                                onComplete: onCardLanded
-                            }
-                        );
-                    } else {
-                        let fallbackTimer = setTimeout(onCardLanded, 350);
-                        this.dealFlyerTimers.push(fallbackTimer);
-                    }
-                }, dealDelay * 1000);
-                this.dealFlyerTimers.push(fTimer);
-            }
-        }
-
-        // 4. Wrap up: Fade out dealer deck and settle cards in hand
-        let totalDuration = (16 * cardInterval + (cardFlightDuration + 0.35) * dealSpeedMult) * 1000;
-        let wrapTimer = setTimeout(() => {
-            if (dealToken !== this._dealAnimSeq) return;
-            if (window.gsap) {
-                gsap.to(deckEl, {
-                    xPercent: -50,
-                    yPercent: -50,
-                    scale: 0.7,
-                    opacity: 0,
-                    duration: 0.22,
-                    ease: "power2.in",
-                    onComplete: () => {
-                        if (dealToken !== this._dealAnimSeq) return;
-                        dealLayer.innerHTML = '';
-                        document.querySelectorAll('.hand [data-seat]').forEach(c => {
-                            c.style.visibility = 'visible';
-                            c.style.opacity = '1';
-                            if (c.classList.contains('card-back')) {
-                                c.style.transform = 'translate3d(0, 0, 0)';
-                            } else {
-                                c.style.transform = 'rotate(var(--rot)) translateY(var(--y-lift))';
-                            }
-                        });
-                        for (let i = 0; i < 4; i++) {
-                            const b = document.getElementById(`badge-cnt-${i}`);
-                            if (b) b.textContent = (this.engine.players[i] || []).length;
-                        }
-                        if (onComplete) onComplete();
-                    }
-                });
-            } else {
-                if (dealToken !== this._dealAnimSeq) return;
-                dealLayer.innerHTML = '';
-                document.querySelectorAll('.hand [data-seat]').forEach(c => {
-                    c.style.visibility = 'visible';
-                    c.style.opacity = '1';
-                });
-                for (let i = 0; i < 4; i++) {
-                    const b = document.getElementById(`badge-cnt-${i}`);
-                    if (b) b.textContent = (this.engine.players[i] || []).length;
-                }
-                if (onComplete) onComplete();
-            }
-        }, totalDuration);
-        this.dealFlyerTimers.push(wrapTimer);
+        this.dealingAnimationActive = this.isDealingState = this._dealFlyersBuilt = true;
+        const token = this._dealAnimSeq;
+        const second = this.engine.phase === 'DEALING_2';
+        const speed = window.GAME_SPEED_MULTIPLIER || 1;
+        const later = (delay, fn) => {
+            this.dealFlyerTimers.push(setTimeout(() => {
+                if (token === this._dealAnimSeq) fn();
+            }, delay * speed));
         };
-
-        if (this.engine.phase === 'DEALING_1') {
-            this.playRiffleShuffleAnimation(dealLayer, () => {
-                if (dealToken !== this._dealAnimSeq) return;
-                startDealingFlyers();
-            });
-        } else {
-            startDealingFlyers();
+        let layer = document.getElementById('deal-layer');
+        if (!layer) {
+            layer = document.createElement('div');
+            layer.id = 'deal-layer';
+            layer.setAttribute('aria-hidden', 'true');
+            board.append(layer);
         }
+        const deck = document.createElement('div');
+        deck.className = 'card card-back shoe';
+        layer.append(deck);
+        if (!second) {
+            playSound('shuffle');
+            const cut = deck.cloneNode();
+            layer.append(cut);
+            cut.animate([{translate:'0'}, {translate:'65% -18%', rotate:'8deg'}, {translate:'0'}],
+                {duration:340 * speed, easing:'ease-in-out'}).onfinish = () => cut.remove();
+        }
+        // Every seat receives the same face-down card. Only the final slot turns face up.
+        const start = second ? 100 : 350;
+        const interval = 95, flight = 305;
+        for (let i = 0; i < 16; i++) {
+            const seat = getPlayerAtVisualPosition(i % 4);
+            const index = (second ? 4 : 0) + Math.floor(i / 4);
+            later(start + i * interval, () => {
+                const target = board.querySelector(`.hand [data-seat="${seat}"][data-card-idx="${index}"]`);
+                if (!target) return;
+                // Compact layouts show only a seat badge for the side players.
+                const destination = target.offsetWidth ? target : target.closest('.hand').querySelector('.player-badge');
+                const from = deck.getBoundingClientRect(), to = destination.getBoundingClientRect();
+                const x = to.x + to.width / 2 - from.x - from.width / 2;
+                const y = to.y + to.height / 2 - from.y - from.height / 2;
+                const flyer = deck.cloneNode();
+                flyer.classList.remove('shoe');
+                layer.append(flyer);
+                playSound('deal');
+                const tilt = target.style.getPropertyValue('--rot') || '0deg';
+                const motion = flyer.animate([
+                    {translate:'0px 0px', rotate:'0deg'},
+                    {translate:`${x * .5}px ${y * .5 - 12}px`, rotate:x < 0 ? '-6deg' : '6deg'},
+                    {translate:`${x}px ${y}px`, rotate:tilt}
+                ], {duration:flight * speed, easing:'cubic-bezier(.24,.55,.32,1)', fill:'forwards'});
+                motion.onfinish = () => {
+                    flyer.remove();
+                    if (token !== this._dealAnimSeq) return;
+                    target.style.visibility = 'visible';
+                    target.style.opacity = '1';
+                    if (seat === mySeat) target.animate(
+                        [{scale:'.1 .9', opacity:.55}, {scale:'1', opacity:1}],
+                        {duration:125 * speed, easing:'ease-out'});
+                    const count = document.getElementById(`badge-cnt-${seat}`);
+                    if (count) count.textContent = index + 1;
+                };
+            });
+        }
+        later(start + interval * 15, () => deck.animate([{opacity:1},{opacity:0}],
+            {duration:180 * speed, fill:'forwards'}));
+        // Timer also completes the deal if a browser cancels a flight on resize.
+        later(start + interval * 15 + flight + 150, () => {
+            this.clearActiveDealAnimation();
+            onComplete();
+        });
     }
 
     renderPlayedCard(card, pIndex, delaySec = 0) {
@@ -1977,156 +1743,31 @@ export class UIController {
     }
 
     playTrumpRevealAnimation(suit) {
-        triggerHaptic('reveal');
         this.clearActiveRevealAnimation();
-        this.animatingReveal = true;
-        const revealToken = this._revealAnimSeq;
         const blast = document.getElementById('dramatic-reveal');
-        if (!blast) {
-            this.animatingReveal = false;
-            this.gameLoop();
-            return;
-        }
-
-        // Failsafe timeout so a backgrounded tab or interrupted GSAP tween can never deadlock animatingReveal
+        if (!blast) return this.gameLoop();
+        this.animatingReveal = true;
+        hideYourTurnBanner();
+        const token = this._revealAnimSeq;
+        const hi = currentLang === 'hi';
+        const caller = this.engine.justRevealedBy >= 0 ? this.engine.justRevealedBy : this.engine.justRevealedByPlayer;
+        const seat = caller === mySeat ? (hi ? 'आप' : 'You') : this.playerNames[caller];
+        const label = I18N[currentLang].suits[suit].replace(suit, '').trim();
+        const duration = reduceMotion() ? 700 : Math.max(950, 1450 * (window.GAME_SPEED_MULTIPLIER || 1));
+        blast.innerHTML = `<small>${hi ? 'तुरुप खुला' : 'Trump revealed'}</small>
+            <div class="seal"><div class="card card-back"></div><div class="card ${'♥♦'.includes(suit) ? 'red' : 'black'}">${suit}</div></div>
+            <strong>${label}</strong><span></span>`;
+        blast.querySelector('span').textContent = seat ? (hi ? `${seat} ने तुरुप खोला` : `Called by ${seat}`) : '';
+        blast.style.setProperty('--duration', duration + 'ms');
+        blast.style.display = 'flex';
         this._revealFailsafeTimer = setTimeout(() => {
-            if (this.animatingReveal && revealToken === this._revealAnimSeq) {
-                console.warn('[playTrumpRevealAnimation] Failsafe timeout triggered, clearing reveal lock.');
-                this.clearActiveRevealAnimation();
-                this.applyPendingMasterState();
-                this.gameLoop();
-            }
-        }, Math.max(2500, Math.round(4500 * (window.GAME_SPEED_MULTIPLIER || 1.0))));
-
-        try {
-            let speedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
-            let caller = (this.engine.justRevealedBy >= 0) ? this.engine.justRevealedBy : (this.engine.justRevealedByPlayer >= 0 ? this.engine.justRevealedByPlayer : 0);
-            let rawCallerName = (caller === mySeat && mySeat !== 99) ? (currentLang === 'hi' ? 'आपने' : 'You') : (this.playerNames[caller] || COMPASS_FULL[caller] || 'Opponent');
-            let callerName = this._escapeHtml(rawCallerName);
-            if (typeof showGameToast === 'function') {
-                showGameToast(`🚨 ${callerName} revealed Trump: ${suit}!`, 3000);
-            }
-            let isRed = (suit === '♥' || suit === '♦' || suit === 'hearts' || suit === 'diamonds');
-            let suitColor = isRed ? '#ef4444' : '#38bdf8';
-            let suitName = suit;
-            if (typeof SUIT_FULL_NAMES !== 'undefined' && SUIT_FULL_NAMES[suit]) {
-                suitName = SUIT_FULL_NAMES[suit][currentLang] || SUIT_FULL_NAMES[suit].en || suit;
-            } else if (typeof I18N !== 'undefined' && I18N[currentLang] && I18N[currentLang].suits && I18N[currentLang].suits[suit]) {
-                suitName = I18N[currentLang].suits[suit];
-            }
-
-            let callerText = (currentLang === 'hi') ? `${callerName} ने हुकुम खोलने की मांग की!` : `${callerName} calls for Secret Trump!`;
-            let bannerText = (currentLang === 'hi') ? `गुप्त हुकुम खुला: ${suitName}` : `SECRET TRUMP REVEALED: ${suitName}`;
-
-            blast.innerHTML = `
-                <div id="trump-reveal-caller-tag" style="font-size:clamp(0.68rem, 1.6vh, 0.78rem); color:#94a3b8; font-weight:700; margin-bottom:4px; letter-spacing:1px; text-transform:uppercase;">${callerText}</div>
-                <div style="font-size:clamp(1.05rem, 2.2vh, 1.25rem); color:var(--gold-bright); font-family:'Cinzel',serif; text-align:center; letter-spacing:1.5px; text-shadow:0 0 16px var(--gold-glow); margin-bottom:6px;">${bannerText}</div>
-                <div class="trump-3d-card" id="trump-reveal-3d-card">
-                    <div class="trump-3d-front">
-                        <div style="font-size:1.8rem; color:var(--gold-bright);">🔒</div>
-                        <div style="font-size:0.65rem; color:#94a3b8; font-weight:800; margin-top:4px; text-transform:uppercase;">TRUMP</div>
-                    </div>
-                    <div class="trump-3d-back">
-                        <div style="font-size:0.75rem; font-weight:900; color:${suitColor}; position:absolute; top:6px; left:8px;">${suit}</div>
-                        <div class="trump-big-icon" style="font-size:clamp(2.8rem, 8vmin, 3.6rem); line-height:1; color:${suitColor}; filter:drop-shadow(0 0 16px ${suitColor});">${suit}</div>
-                        <div style="font-size:0.75rem; font-weight:900; color:${suitColor}; position:absolute; bottom:6px; right:8px;">${suit}</div>
-                    </div>
-                </div>
-            `;
-            blast.style.display = 'flex';
-            blast.style.pointerEvents = 'auto';
-            if (window.gsap) {
-                gsap.killTweensOf(blast);
-                gsap.fromTo(blast,
-                    { scale: 0.2, opacity: 0, xPercent: -50, yPercent: -50 },
-                    { scale: 1, opacity: 1, xPercent: -50, yPercent: -50, duration: 0.32, ease: "back.out(1.4)" }
-                );
-            }
-
-            // Step 1: Pause table for 400ms * speedMult before dramatic 3D card flip
-            let pause1 = Math.round(400 * speedMult);
-            const t1 = setTimeout(() => {
-                if (revealToken !== this._revealAnimSeq) return;
-                const cardEl = document.getElementById('trump-reveal-3d-card');
-                playSound('reveal');
-
-                // Directional spark shockwave burst in trump suit's royal colors
-                if (typeof confetti === 'function') {
-                    let sparkColors = isRed ? ['#ef4444', '#fca5a5', '#ffd700', '#ffffff'] : ['#38bdf8', '#bae6fd', '#e5c158', '#ffffff'];
-                    confetti({
-                        particleCount: 50,
-                        spread: 360,
-                        startVelocity: 24,
-                        origin: { x: 0.5, y: 0.44 },
-                        colors: sparkColors,
-                        ticks: 80
-                    });
-                }
-
-                this.animateVaultUnlock(suit);
-
-                // Dramatic 3D Y-axis flip
-                if (cardEl && window.gsap) {
-                    gsap.to(cardEl, {
-                        rotationY: 180,
-                        scale: 1.25,
-                        duration: 0.65,
-                        ease: "back.out(1.4)"
-                    });
-                } else if (cardEl) {
-                    cardEl.style.transform = 'rotateY(180deg) scale(1.25)';
-                }
-
-                const trumpPill = document.getElementById('trump-status');
-                if (trumpPill && window.gsap) {
-                    gsap.fromTo(trumpPill,
-                        { scale: 1.35, color: 'var(--gold-bright)' },
-                        { scale: 1, color: 'inherit', duration: 0.5, ease: "back.out(2)", delay: 0.3 }
-                    );
-                }
-
-                // Step 2: Hold revealed card for 850ms * speedMult
-                let holdDuration = Math.round(850 * speedMult);
-                const t2 = setTimeout(() => {
-                    if (revealToken !== this._revealAnimSeq) return;
-                    // Step 3: Card slides smoothly back and blast fades
-                    if (cardEl && window.gsap) {
-                        gsap.to(cardEl, {
-                            scale: 0.35,
-                            opacity: 0,
-                            y: -50,
-                            duration: 0.4,
-                            ease: "power2.in"
-                        });
-                    }
-                    const finishReveal = () => {
-                        if (revealToken !== this._revealAnimSeq) return;
-                        this.clearActiveRevealAnimation();
-                        this.applyPendingMasterState();
-                        this.gameLoop();
-                    };
-                    if (window.gsap) {
-                        gsap.to(blast, {
-                            scale: 0.85,
-                            opacity: 0,
-                            duration: 0.35,
-                            ease: "power2.in",
-                            onComplete: finishReveal
-                        });
-                    } else {
-                        const t3 = setTimeout(finishReveal, Math.round(350 * speedMult));
-                        this._revealTimers.push(t3);
-                    }
-                }, holdDuration);
-                this._revealTimers.push(t2);
-            }, pause1);
-            this._revealTimers.push(t1);
-        } catch (err) {
-            console.error("Trump reveal animation error:", err);
+            if (token !== this._revealAnimSeq) return;
             this.clearActiveRevealAnimation();
             this.applyPendingMasterState();
             this.gameLoop();
-        }
+        }, duration);
+        triggerHaptic('reveal');
+        playSound('reveal');
     }
 
     animateTrickWinnerAndResolve(winnerIndex) {
@@ -2508,7 +2149,8 @@ export class UIController {
 
     updateTurnRingUI(seat, secLeft, ratio, circumference) {
         const isMe = (seat === mySeat && mySeat !== 99);
-        const actionRow = isMe ? document.querySelector('.bottom-action-row') : null;
+        const dialog = this.engine.phase === 'BIDDING' ? 'bid-modal' : this.engine.phase === 'SET_TRUMP' ? 'trump-modal' : null;
+        const actionRow = isMe ? document.getElementById(dialog || 'bottom-action-row') : null;
 
         let container = actionRow;
         if (!container) {
@@ -2519,11 +2161,9 @@ export class UIController {
             container = pBox.querySelector('.player-badge') || pBox;
         }
 
-        // Remove stale docked ring from actionRow when turn moves to an opponent
-        if (!isMe) {
-            const staleInline = document.querySelector('.bottom-action-row .turn-ring-container.docked-inline');
-            if (staleInline) staleInline.style.display = 'none';
-        }
+        const personalTimer = document.querySelector('.turn-ring-container.docked-inline');
+        if (personalTimer && !isMe) personalTimer.style.display = 'none';
+        if (personalTimer && isMe && personalTimer.parentElement !== container) container.prepend(personalTimer);
 
         let ring = container.querySelector('.turn-ring-container');
         if (!ring) {
@@ -2657,6 +2297,8 @@ export class UIController {
 
     gameLoop() {
         uiLocked = false;
+        if (this.engine.phase !== 'SET_TRUMP') document.getElementById('trump-modal').style.display = 'none';
+        if (this.engine.phase !== 'BIDDING') document.getElementById('bid-modal').style.display = 'none';
 
         // Check if current human user is in auto-play
         if (mySeat !== 99 && autoPlaySeats[mySeat]) {
@@ -2668,7 +2310,7 @@ export class UIController {
         }
         
         // Animations in progress: lock gameLoop completely
-        if (this.animatingTrick || this.animatingReveal) return;
+        if (this.animatingTrick || this.animatingReveal || this.dealingAnimationActive) return;
 
         if (!this.engine.trumpRevealed) {
             this.uiTrumpRevealed = false;
@@ -3040,7 +2682,7 @@ export class UIController {
         if (reshuffleBtn) {
             let t = I18N[currentLang] || I18N.en;
             reshuffleBtn.innerText = t.reshuffleZeroPts || '🔄 0 Pts Reshuffle';
-            reshuffleBtn.style.display = canReshuffle ? 'block' : 'none';
+            reshuffleBtn.style.display = canReshuffle && this.engine.currentTurn !== mySeat ? 'block' : 'none';
         }
     }
 
@@ -3200,92 +2842,26 @@ export class UIController {
         if (bidModal) bidModal.style.display = 'block';
     }
 
-    showBidWonModal(winnerIndex, bidValue) {
-        const modal = document.getElementById('bid-won-modal');
-        if (!modal) return;
-        let t = I18N[currentLang] || I18N.en;
-        let partnerIdx = mySeat === 99 ? 2 : (mySeat + 2) % 4;
-        let pDir = COMPASS_FULL[winnerIndex];
-        let pDirName = currentLang === 'hi' ? (t.dirs && t.dirs[pDir] ? t.dirs[pDir] : pDir) : pDir;
-        let isPartner = (winnerIndex === partnerIdx && mySeat !== 99);
-        let isSelf = (winnerIndex === mySeat && mySeat !== 99);
-
-        const iconEl = document.getElementById('bid-won-icon');
-        const titleEl = document.getElementById('bid-won-title');
-        const badgeEl = document.getElementById('bid-won-badge');
-        const descEl = document.getElementById('bid-won-desc');
-
-        if (isSelf) {
-            if (iconEl) iconEl.innerText = '👑';
-            if (titleEl) { titleEl.innerHTML = currentLang === 'hi' ? '👑 आपने बोली जीती!' : '👑 YOU WON THE BID!'; titleEl.style.color = 'var(--gold-bright)'; }
-            if (badgeEl) badgeEl.innerText = `🎯 ${currentLang === 'hi' ? 'लक्ष्य' : 'Contract'}: ${bidValue} ${currentLang === 'hi' ? 'अंक' : 'pts'}`;
-            if (descEl) descEl.innerHTML = currentLang === 'hi' ? 'अब इस राउंड के लिए अपना गुप्त हुकुम (Trump) चुनें।' : 'Now choose your Secret Trump suit for this round.';
-        } else if (isPartner) {
-            if (iconEl) iconEl.innerText = '🤝';
-            if (titleEl) { titleEl.innerHTML = currentLang === 'hi' ? `🤝 आपके साथी (${pDirName}) ने बोली जीती!` : `🤝 PARTNER (${pDirName}) WON THE BID!`; titleEl.style.color = '#38bdf8'; }
-            if (badgeEl) badgeEl.innerText = `🎯 ${currentLang === 'hi' ? 'लक्ष्य' : 'Contract'}: ${bidValue} ${currentLang === 'hi' ? 'अंक' : 'pts'}`;
-            if (descEl) descEl.innerHTML = currentLang === 'hi' ? 'आपका साथी गुप्त हुकुम चुन रहा है...' : 'Your partner is selecting Secret Trump...';
-        } else {
-            if (iconEl) iconEl.innerText = '⚔️';
-            if (titleEl) { titleEl.innerHTML = currentLang === 'hi' ? `⚔️ विरोधी (${pDirName}) ने बोली जीती!` : `⚔️ OPPONENT (${pDirName}) WON THE BID!`; titleEl.style.color = '#f87171'; }
-            if (badgeEl) badgeEl.innerText = `🎯 ${currentLang === 'hi' ? 'लक्ष्य' : 'Contract'}: ${bidValue} ${currentLang === 'hi' ? 'अंक' : 'pts'}`;
-            if (descEl) descEl.innerHTML = currentLang === 'hi' ? 'विरोधी खिलाड़ी गुप्त हुकुम चुन रहा है...' : 'Opponent is selecting Secret Trump...';
-        }
-
-        modal.style.display = 'block';
-        if (this.bidWonTimer) clearTimeout(this.bidWonTimer);
-        this.bidWonTimer = setTimeout(() => {
-            this.bidWonTimer = null;
-            this.dismissBidWonModal();
-        }, 2500);
-    }
-
-    dismissBidWonModal() {
-        if (this.bidWonTimer) {
-            clearTimeout(this.bidWonTimer);
-            this.bidWonTimer = null;
-        }
-        const modal = document.getElementById('bid-won-modal');
-        if (modal) {
-            if (window.gsap && modal.style.display !== 'none') {
-                gsap.killTweensOf(modal);
-                gsap.to(modal, {
-                    scale: 0.88,
-                    opacity: 0,
-                    duration: 0.22,
-                    ease: "power2.in",
-                    onComplete: () => {
-                        modal.style.display = 'none';
-                        gsap.set(modal, { scale: 1, opacity: 1 });
-                        if (this.engine.phase === 'SET_TRUMP' && this.engine.currentTurn === mySeat && mySeat !== 99) {
-                            this.showTrumpModal();
-                        }
-                    }
-                });
-                return;
-            }
-            modal.style.display = 'none';
-        }
-        if (this.engine.phase === 'SET_TRUMP' && this.engine.currentTurn === mySeat && mySeat !== 99) {
-            this.showTrumpModal();
-        }
-    }
-
     showTrumpModal() {
+        document.getElementById('bid-modal').style.display = 'none';
         triggerHaptic('turn');
         const container = document.getElementById('trump-suit-options');
         const trumpModal = document.getElementById('trump-modal');
         if (!container || !trumpModal) return;
         container.innerHTML = '';
         let t = I18N[currentLang] || I18N.en;
-        if (document.getElementById('trump-modal-title')) document.getElementById('trump-modal-title').innerText = t.selectTrump;
-        if (document.getElementById('trump-modal-sub')) document.getElementById('trump-modal-sub').innerText = t.selectTrumpSub;
+        const hi = currentLang === 'hi';
+        document.getElementById('trump-bid').textContent = hi
+            ? `आपने ${this.engine.currentBid} की बोली जीती` : `You won the bid · ${this.engine.currentBid} pts`;
+        document.getElementById('trump-modal-title').textContent = hi ? t.selectTrump : 'Choose secret trump';
+        document.getElementById('trump-modal-sub').textContent = hi ? t.selectTrumpSub : 'Only you can see the suit until it’s revealed.';
         this.engine.getAvailableSuits(mySeat).forEach(suit => {
-            let btn = document.createElement('button');
-            btn.className = 'suit-picker-btn';
-            let suitName = (t.suits && t.suits[suit]) || suit;
-            btn.innerHTML = `<span style="font-size:1.4rem;">${suit}</span><span style="font-size:0.75rem; margin-top:2px;">${suitName.replace(suit, '').trim()}</span>`;
-            btn.style.color = (suit === '♥' || suit === '♦') ? '#dc2626' : '#0f172a';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'suit-picker-btn ' + ('♥♦'.includes(suit) ? 'red' : 'black');
+            const name = t.suits[suit].replace(suit, '').trim();
+            const ranks = this.engine.players[mySeat].filter(c => c.suit === suit).map(c => c.rank);
+            btn.innerHTML = `<b aria-hidden="true">${suit}</b><strong>${name}</strong><small>${ranks.join(' · ')}</small>`;
             btn.onclick = () => { 
                 if (typeof mySeat !== 'undefined' && mySeat >= 0 && mySeat < 4) consecutiveTimeouts[mySeat] = 0;
                 if(uiLocked) return; uiLocked = true;
@@ -3296,6 +2872,7 @@ export class UIController {
         });
         uiLocked = false;
         trumpModal.style.display = 'block';
+        container.querySelector('button')?.focus({preventScroll:true});
     }
 
     onAskRevealClick() {
@@ -3335,7 +2912,6 @@ export class UIController {
         if (this._aiWatchdogTimer) { clearTimeout(this._aiWatchdogTimer); this._aiWatchdogTimer = null; }
         if (this._botTellTimer) { clearTimeout(this._botTellTimer); this._botTellTimer = null; }
         if (this.humanBidTimeout) { clearTimeout(this.humanBidTimeout); this.humanBidTimeout = null; }
-        if (this.bidWonTimer) { clearTimeout(this.bidWonTimer); this.bidWonTimer = null; }
         if (this.splashTimer) { clearTimeout(this.splashTimer); this.splashTimer = null; }
         if (this._peekTimer) { clearTimeout(this._peekTimer); this._peekTimer = null; }
         this.isAIThinking = false;
@@ -3347,7 +2923,7 @@ export class UIController {
         uiLocked = false;
         if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner();
         const table = document.getElementById('center-table'); if (table) table.innerHTML = '';
-        ['end-modal', 'bid-modal', 'trump-modal', 'bid-won-modal'].forEach(id => {
+        ['end-modal', 'bid-modal', 'trump-modal'].forEach(id => {
             const m = document.getElementById(id);
             if (m) m.style.display = 'none';
         });
@@ -3510,7 +3086,6 @@ function showYourTurnBanner(msg, autoHideMs) {
     const revealOverlay = document.getElementById('dramatic-reveal');
     const pairOverlay = document.getElementById('royal-pair-splash');
     const isModalOpen = (
-        (document.getElementById('bid-won-modal')?.style.display === 'block') ||
         (document.getElementById('trump-modal')?.style.display === 'block') ||
         (document.getElementById('bid-modal')?.style.display === 'block') ||
         (endModal && endModal.style.display !== 'none' && endModal.style.display !== '') ||
@@ -3575,6 +3150,17 @@ if (typeof document !== 'undefined') {
     if (e.repeat || document.querySelector('dialog[open]')) return;
     if (key !== 'Escape' && ['start-screen','settings-modal','stats-modal','log-modal','handover-modal','share-modal']
         .some(id => document.getElementById(id)?.getClientRects().length)) return;
+
+    const picker = document.getElementById('trump-modal');
+    if (picker?.getClientRects().length) {
+        const suits = [...picker.querySelectorAll('button')];
+        const index = suits.indexOf(document.activeElement);
+        if (suits.length && ['ArrowLeft', 'ArrowRight'].includes(key)) {
+            e.preventDefault();
+            suits[(index + (key === 'ArrowLeft' ? -1 : 1) + suits.length) % suits.length].focus();
+        }
+        return;
+    }
 
     // Keys address the displayed hand positions, including gaps for illegal cards.
     if (/^[1-8]$/.test(key)) {

@@ -21,7 +21,7 @@
 <script defer src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.1/vanilla-tilt.min.js"></script>
 
-    <link rel="stylesheet" href="src/styles/main.css?v=4.2.0">
+    <link rel="stylesheet" href="src/styles/main.css?v=4.2.1">
 </head>
 <body class="game-shell">
 <!-- ==================== TOP COMPASS BAR ==================== -->
@@ -39,11 +39,11 @@
         <span class="c-seat" id="c-seat-3">W: 🤖</span>
     </div>
     <div class="bar-quick-actions top-nav-actions">
-        <button type="button" class="bar-icon-btn" onclick="openStatsModal()" id="stats-icon-btn" title="Career Stats & Elo" style="font-weight:700;">🏆 <span id="stats-btn-text">Stats</span></button>
-        <button type="button" class="bar-icon-btn" onclick="toggleLogModal()" id="log-icon-btn" title="Game History / Log">📜 <span id="log-btn-text">Log</span></button>
-        <button type="button" class="bar-icon-btn" onclick="openSettingsModal()" id="settings-icon-btn" title="Game Settings & Simulation" style="font-weight:700; color:var(--gold-bright); border-color:rgba(229,193,88,0.45); background:rgba(0,0,0,0.5);">⚙️ <span id="settings-btn-text">Settings</span></button>
+        <button type="button" class="bar-icon-btn" onclick="openStatsModal()" id="stats-icon-btn" title="Career Stats & Elo" style="font-weight:700;"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V10h4v10zM10 20V4h4v16zM16 20V8h4v12z"/></svg> <span id="stats-btn-text">Stats</span></button>
+        <button type="button" class="bar-icon-btn" onclick="toggleLogModal()" id="log-icon-btn" title="Game History / Log"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l4 2"/></svg> <span id="log-btn-text">Log</span></button>
+        <button type="button" class="bar-icon-btn" onclick="openSettingsModal()" id="settings-icon-btn" title="Game Settings & Simulation" style="font-weight:700; color:var(--gold-bright); border-color:rgba(229,193,88,0.45); background:rgba(0,0,0,0.5);"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg> <span id="settings-btn-text">Settings</span></button>
         <button type="button" class="bar-icon-btn" id="sound-btn" onclick="toggleAudio()" title="Toggle Sound" aria-label="Toggle sound">🔊</button>
-        <button type="button" class="bar-icon-btn" onclick="exitToMainMenu()" id="exit-icon-btn" title="Leave Match & Return to Menu">🚪 <span id="exit-btn-text">Exit</span></button>
+        <button type="button" class="bar-icon-btn" onclick="exitToMainMenu()" id="exit-icon-btn" title="Leave Match & Return to Menu"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 4H4v16h7m-1-8h11m-5-5 5 5-5 5"/></svg> <span id="exit-btn-text">Exit</span></button>
         <button type="button" class="bar-icon-btn" onclick="openShareModal()" id="share-icon-btn" title="Share Room Invite" style="display:none;">🔗 Invite</button>
         <button type="button" class="bar-icon-btn" onclick="openHandoverModal()" id="handover-icon-btn" title="Hand Over Seat via QR Code" style="display:none; color:var(--gold-bright); font-weight:800; border-color:rgba(229,193,88,0.5);">📲 Handover</button>
     </div>
@@ -316,7 +316,7 @@
 
     <div class="center-hud">
         <div class="contract-pill" id="bid-status">DEALING...</div>
-        <div class="trump-pill" id="trump-status">Phase 1 (4 Cards)</div>
+        <button type="button" class="trump-pill" id="trump-status" disabled>Phase 1 (4 Cards)</button>
         <div id="pair-badge">👑 K-Q PAIR DECLARED</div>
     </div>
 
@@ -405,20 +405,11 @@
     </div>
 </div>
 
-<div id="trump-modal" class="modal">
-    <h2 id="trump-modal-title">Select Secret Trump Suit</h2>
-    <div class="modal-sub" id="trump-modal-sub">Choose your secret trump suit for this round:</div>
-    <div id="trump-suit-options" style="display:flex; justify-content:center; gap:8px; margin-top:8px;"></div>
-</div>
-
-<div id="bid-won-modal" class="modal" style="z-index:1600; text-align:center;">
-    <div id="bid-won-icon" style="font-size:clamp(2.5rem, 5.5vh, 3.4rem); margin-bottom:4px;">👑</div>
-    <h2 id="bid-won-title" style="font-size:clamp(1.1rem, 2.4vh, 1.4rem); margin-bottom:6px; color:var(--gold-bright);">YOU WON THE BID!</h2>
-    <div id="bid-won-badge" style="display:inline-block; padding:4px 14px; border-radius:20px; font-weight:800; font-size:clamp(0.85rem, 1.8vh, 1rem); margin-bottom:8px; background:rgba(229,193,88,0.2); border:1.5px solid var(--gold-primary); color:var(--gold-bright);">
-        🎯 Target: 16 pts
-    </div>
-    <p id="bid-won-desc" style="font-size:clamp(0.75rem, 1.5vh, 0.85rem); color:#e2e8f0; margin:4px 0 12px 0;">Setting Secret Trump...</p>
-    <button type="button" id="bid-won-ok-btn" class="menu-btn primary-gold" style="justify-content:center; padding:6px 20px; margin:0 auto; font-size:0.8rem;" onclick="ui.dismissBidWonModal()">OK</button>
+<div id="trump-modal" class="modal" role="dialog" aria-labelledby="trump-modal-title" aria-describedby="trump-modal-sub">
+    <div id="trump-bid"></div>
+    <h2 id="trump-modal-title">Choose secret trump</h2>
+    <div class="modal-sub" id="trump-modal-sub"></div>
+    <div id="trump-suit-options"></div>
 </div>
 
 <!-- ==================== CAREER STATS & ELO MODAL ==================== -->
@@ -577,7 +568,7 @@
     </div>
 </div>
 
-<div id="dramatic-reveal"></div>
+<div id="dramatic-reveal" role="status" aria-live="polite"></div>
 <div id="royal-pair-splash"></div>
 
 
@@ -616,7 +607,7 @@
         var game = null;
         var ui = null;
     </script>
-    <script type="module" src="src/main.js?v=4.2.0"></script>
+    <script type="module" src="src/main.js?v=4.2.1"></script>
 <!-- ==================== HONOR TRACKER DRAWER ==================== -->
 <div id="tracker-drawer">
     <div class="tracker-header">

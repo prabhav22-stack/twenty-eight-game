@@ -279,7 +279,6 @@ window.initVanillaTilt = initVanillaTilt;
 
 // UI delegated triggers
 window.toggleTacticalReportCard = () => ui.toggleTacticalReportCard();
-window.dismissBidWonModal = () => ui.dismissBidWonModal();
 window.onAskRevealClick = () => ui.onAskRevealClick();
 window.onDeclarePairClick = () => ui.onDeclarePairClick();
 window.startNewRound = () => ui.startNewRound();

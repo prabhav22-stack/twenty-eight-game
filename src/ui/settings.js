@@ -246,7 +246,7 @@ function updateScreenMetrics() {
     docEl.style.setProperty('--app-height', h + 'px');
 
     const isLandscape = (w > h);
-    const isMobile = (w <= 680) || (ar < 1.05 && w <= 820);
+    const isMobile = (isLandscape && h <= 540) || (w <= 680) || (ar < 1.05 && w <= 820);
     const isTallPhone = (!isLandscape && ar <= 0.56);
     const isStandardPhone = (!isLandscape && ar > 0.56 && ar <= 0.72);
     const isTablet = (!isLandscape && ar > 0.72 && w <= 1024) || (isLandscape && w <= 1100 && h <= 800);

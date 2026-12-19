@@ -68,29 +68,11 @@ html, body {
     to { transform: translateX(-50%) scale(1.05); }
 }
 
-/* Playable legal cards on your turn: lift up and pulse clearly */
-.my-cards-row .card.playable {
-    cursor: pointer;
-    border: 2px solid var(--gold-bright) !important;
-    animation: playablePulse 1.5s ease-in-out infinite alternate !important;
-    transform: rotate(var(--rot, 0deg)) translateY(calc(var(--y-lift, 0px) - 10px)) scale(1.03) !important;
-    z-index: 85 !important;
+/* Leave enough space for the timer and keep all ranks at the same scale. */
+.my-cards-row .card.playable:not(.dragging-card) {
+    transform:rotate(var(--rot,0deg)) translateY(calc(var(--y-lift,0px) - 5px + var(--scrub-y,0px) * .35)) !important;
 }
-@keyframes playablePulse {
-    0% {
-        box-shadow: 0 8px 18px rgba(0,0,0,0.65), 0 0 8px rgba(229, 193, 88, 0.5);
-        border-color: var(--gold-primary);
-    }
-    100% {
-        box-shadow: 0 12px 24px rgba(0,0,0,0.75), 0 0 18px rgba(251, 191, 36, 0.95);
-        border-color: #ffffff;
-    }
-}
-.my-cards-row .card.playable:hover, .my-cards-row .card.playable:active {
-    transform: rotate(var(--rot, 0deg)) translateY(calc(var(--y-lift, 0px) - 20px)) scale(1.1) !important;
-    box-shadow: 0 16px 32px rgba(0,0,0,0.85), 0 0 24px var(--gold-glow) !important;
-    z-index: 99 !important;
-}
+.my-cards-row .card.playable:hover {z-index:99!important}
 
 /* Unplayable cards dim prominently */
 .my-cards-row .card.unplayable {

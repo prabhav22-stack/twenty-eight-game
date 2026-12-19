@@ -730,38 +730,6 @@
     display: none; flex-direction: column; justify-content: center; align-items: center; z-index: 2500; opacity: 0; pointer-events: none;
     box-shadow: 0 0 50px rgba(0, 0, 0, 0.85), 0 0 30px var(--gold-glow);
 }
-.anim-reveal-blast { animation: blastReveal 2.5s forwards; }
-@keyframes blastReveal {
-    0% { transform: translate(-50%, -50%) scale(0); opacity: 0; }
-    14% { transform: translate(-50%, -50%) scale(1.05); opacity: 1; box-shadow: 0 0 80px var(--gold-primary); }
-    86% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
-    100% { transform: translate(-50%, -50%) scale(0.9); opacity: 0; }
-}
-.trump-3d-card {
-    width: clamp(80px, 18vmin, 105px);
-    height: clamp(115px, 25vmin, 145px);
-    position: relative;
-    transform-style: preserve-3d;
-    perspective: 1000px;
-    border-radius: 10px;
-    margin: 8px auto;
-}
-.trump-3d-front, .trump-3d-back {
-    position: absolute; width: 100%; height: 100%;
-    backface-visibility: hidden; -webkit-backface-visibility: hidden;
-    border-radius: 10px; display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.65);
-}
-.trump-3d-front {
-    background: radial-gradient(circle at 30% 30%, #1e293b, #0f172a);
-    border: 2px solid var(--gold-border);
-}
-.trump-3d-back {
-    background: #ffffff;
-    border: 2.5px solid var(--gold-bright);
-    transform: rotateY(180deg);
-}
 #partner-bid-splash {
     position: fixed; top: var(--table-center-y, 44%); left: 50%; transform: translate(-50%, -50%) scale(0);
     background: linear-gradient(135deg, rgba(10, 25, 40, 0.96), rgba(4, 12, 22, 0.98));

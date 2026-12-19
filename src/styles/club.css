@@ -237,3 +237,167 @@ button:focus-visible, input:focus-visible {outline:3px solid #83e8cf;outline-off
 #settings-modal .setting-opt-btn {min-height:34px}
 #settings-modal .menu-btn {min-height:40px}
 body:has(#start-screen:not([style*="display: none"])) #settings-modal #open-tracker {display:none}
+/* Table surfaces and controls */
+body.game-shell {--panel:linear-gradient(155deg,#113b36,#061e1e 78%);--edge:1px solid #f1d09555}
+#board {background:radial-gradient(ellipse at 50% 42%,#80ffe412,transparent 70%),repeating-linear-gradient(118deg,#ffffff02 0 1px,transparent 1px 4px)}
+#board::before {inset:4% 4% 6%;border:1px solid #f2d59a45;box-shadow:0 0 0 3px #04262050,0 0 0 4px #f5d39630,inset 0 0 54px #0116164a}
+#casino-ring {background:radial-gradient(#ffe6ad0a,transparent);outline-offset:5px}
+#casino-ring>div:first-child {font:24px Georgia!important;letter-spacing:3px;color:#ffedbd3d!important}
+#compass-bar .bar-icon-btn,.setting-opt-btn,.modal-pass-btn,.log-modal-close,.diff-pill,.act-btn,#recent-trick-dock {transition:background-color .15s,filter .15s,box-shadow .15s;cursor:pointer}
+#compass-bar .bar-icon-btn {border-radius:9px!important;background:#ffffff06!important;border-color:#b1dcd529!important;color:#daeae5!important}
+#compass-bar .bar-icon-btn:hover,.setting-opt-btn:hover,.modal-pass-btn:hover,.log-modal-close:hover,.act-btn:hover,#recent-trick-dock:hover {background-color:#ffffff18!important;filter:brightness(1.18)}
+#top-hud {background:linear-gradient(90deg,#0b2928,#051c1c,#0b2928)}
+#top-hud .team-hud {background:#011a1a75;border-radius:12px;box-shadow:none}
+.team-name {letter-spacing:.04em}
+.round-pts,.game-pts-row,.turn-ring-container {font-variant-numeric:tabular-nums}
+#bid-status {font-family:Georgia,serif;letter-spacing:.03em}
+#trump-status {color:#c3d9d2}
+#board .player-badge {background:#051f20ef;border:1px solid #b6eade40;box-shadow:0 3px 8px #00221c40}
+#board .player-badge.active {border-color:#ffda8d;background:#48391d}
+#board .card-cnt {background:#9bddcc21;color:#ecfdf8}
+#board .opp-cards-row {margin-top:6px}
+#board .card-back,#dramatic-reveal .card-back {
+    background:repeating-linear-gradient(45deg,#eac87b26 0 1px,transparent 1px 6px),repeating-linear-gradient(-45deg,#eac87b26 0 1px,transparent 1px 6px),linear-gradient(135deg,#204663,#0b1c35);
+    border:1px solid #f2e1b4;box-shadow:inset 0 0 0 2px #0c2238,inset 0 0 0 3px #d8b475,0 2px 6px #00182099;
+    border-radius:calc(var(--opp-card-w) * .14)
+}
+.card-back::after {font-size:calc(var(--opp-card-w) * .42)}
+#board :is(#player-left,#player-right) .card-back:not(:first-child) {margin-top:calc(var(--opp-card-h) * -.69)}
+#board #player-top .card-back:not(:first-child) {margin-left:calc(var(--opp-card-w) * -.52)}
+#board .my-cards-row .card,.trick-card {flex-shrink:0;background:linear-gradient(125deg,#fffef9,#fff9eb);font-family:Georgia,serif}
+#board .my-cards-row .card {padding:calc(var(--card-w) * .074);border:1px solid #dccfb5;box-shadow:0 2px 0 #c6b99e,0 5px 11px #00131166}
+#board .my-cards-row .card.playable {border-color:#ffdd91;box-shadow:0 2px #c79947,0 5px 13px #00110e88}
+#board .my-cards-row .card.playable:hover:not(.dragging-card) {transform:translateY(-12px) rotate(var(--rot))!important;box-shadow:0 0 0 2px #ffe7ac,0 10px 18px #001d18aa}
+.my-cards-row .card-corner {font-size:clamp(14px,calc(var(--card-w) * .26),23px);line-height:.95}
+.my-cards-row .card-center-suit {font-size:calc(var(--card-w) * .48)}
+#board .my-cards-row .card-pt-badge {inset:auto auto 5px 5px;background:#f5e7c6;border:0;box-shadow:none;font:700 clamp(9px,calc(var(--card-w) * .14),12px) var(--club-font)}
+#board .my-cards-row .is-trump-card {border-color:#e4ae47;box-shadow:0 2px #dc9e35,inset 0 0 0 2px #efc36b}
+#board .is-trump-card::after {content:'◆';inset:4px 4px auto auto;transform:none;border-radius:50%;font-size:9px;padding:1px 3px}
+#bottom-action-row {bottom:calc(var(--card-h) + max(14px,env(safe-area-inset-bottom)) + 34px);gap:8px}
+#your-turn-banner.visible {background:#062724;color:#ffe5a7;animation:none;min-height:32px;box-shadow:0 3px 10px #01221d55}
+#action-btn-container:not(:has(button[style*="display: block"])) {gap:0}
+#action-btn-container .act-btn {border-radius:12px;min-height:36px;box-shadow:0 3px 8px #001e1d55}
+#action-btn-container #reveal-btn {background:var(--foil);border:1px solid #ffedc0;color:#172821}
+body:not(.kbd-mode) #kbd-hint-bar {display:none}
+#kbd-hint-bar {bottom:5px;left:8px;transform:none!important;opacity:1}
+#trick-meta-cluster {flex-direction:row;gap:5px}
+#trick-meta-cluster>div {background:#051e1dd9;box-shadow:none;border:1px solid #c9dece36;font:600 12px var(--club-font);padding:4px 9px}
+#board:has(#deal-layer:not(:empty)) :is(#trick-meta-cluster,#casino-ring>div),
+body:has(:is(#trump-modal,#bid-modal)[style*="display: block"]) #trick-meta-cluster {visibility:hidden}
+#deal-layer {position:absolute;inset:0;z-index:125;pointer-events:none;overflow:hidden}
+#deal-layer .card {position:absolute;left:50%;top:var(--table-center-y,48%);transform:translate(-50%,-50%);width:var(--opp-card-w);height:var(--opp-card-h);transition:none}
+#deal-layer .shoe {filter:drop-shadow(0 2px #1c3142) drop-shadow(0 2px #e6d5b2) drop-shadow(0 4px 6px #031c19aa)}
+/* Shared dialog treatments */
+.modal,#stats-modal>div,#settings-modal>div,.custom-partner-modal-box,.log-modal-box,#rules,#dramatic-reveal,.club-panel,#tracker-drawer {
+    background:var(--panel)!important;border:var(--edge)!important;box-shadow:inset 0 1px #fff1cc12,0 18px 55px #00111080!important
+}
+.modal,.log-modal-box,#settings-modal>div,#stats-modal>div,#rules,#tracker-drawer {scrollbar-width:thin;scrollbar-color:#baab796e transparent}
+.modal .modal-sub {font:500 13px/1.45 var(--club-font);color:#bed6cf}
+.modal .modal-pass-btn {border-radius:10px;font-family:var(--club-font);min-height:36px}
+#bid-modal .bid-chip {min-height:37px}
+#bid-modal .hand-eval-pill {margin-block:6px}
+#trump-modal {width:min(94vw,420px);padding:22px}
+#trump-bid,#dramatic-reveal small {font:700 11px var(--club-font);text-transform:uppercase;letter-spacing:.15em;color:#99dfcc;margin-bottom:9px}
+#trump-suit-options {display:flex;justify-content:center;gap:clamp(5px,1vw,10px);margin-top:16px}
+#trump-modal .suit-picker-btn {display:flex;flex:1 1 0;min-width:0;max-width:114px;flex-direction:column;gap:5px;height:108px;background:linear-gradient(140deg,#fffefa,#f6edd8);border:1px solid #f3dfac;border-radius:12px;box-shadow:0 3px #ba995d,0 6px 9px #00131166;transition:translate .16s}
+.suit-picker-btn b {font:38px/1 Georgia}
+.suit-picker-btn strong {font:700 clamp(10px,3vw,13px) var(--club-font)}
+.suit-picker-btn.red {color:#b61f39}
+.suit-picker-btn.black {color:#102737}
+.suit-picker-btn small {font:600 12px var(--club-font);color:#62573f}
+#trump-modal .suit-picker-btn:hover {translate:0 -4px;outline:2px solid #ffd488}
+#trump-modal .suit-picker-btn:active {translate:0 2px}
+#dramatic-reveal {transform:translate(-50%,-50%);opacity:1;min-height:0;width:min(78vw,284px);border-radius:24px;perspective:720px;animation:unseal var(--duration) both}
+#dramatic-reveal .seal {position:relative;width:clamp(55px,11vh,92px);aspect-ratio:.7;margin:6px 0 12px;transform-style:preserve-3d;animation:turn-seal var(--duration) both}
+#dramatic-reveal .card {position:absolute;inset:0;width:100%;height:100%;backface-visibility:hidden;align-items:center;justify-content:center;font-size:clamp(34px,7vh,58px)}
+#dramatic-reveal .card:last-child {transform:rotateY(180deg);border:4px double #cca762}
+#dramatic-reveal strong {font:normal 30px Georgia;color:#ffe3a6}
+#dramatic-reveal span {font:600 13px var(--club-font);color:#cee3da;margin-top:4px}
+@keyframes turn-seal {0%,12%{transform:rotateY(0)}42%,100%{transform:rotateY(180deg)}}
+@keyframes unseal {0%,100%{opacity:0;translate:0 6px}12%,85%{opacity:1;translate:0}}
+@media(prefers-reduced-motion:reduce) {
+    #dramatic-reveal,#dramatic-reveal .seal {animation:none}
+    #dramatic-reveal .seal {transform:rotateY(180deg)}
+}
+@media(max-width:850px),(max-height:630px) {
+    #kbd-hint-bar {display:none}
+    #trick-meta-cluster>div {font-size:10px;padding:3px 6px}
+    #bottom-action-row {bottom:calc(var(--card-h) + 27px + env(safe-area-inset-bottom));gap:4px}
+    #your-turn-banner.visible {font-size:11px;padding:5px 8px;letter-spacing:0}
+    #trump-modal .suit-picker-btn {height:92px}
+    #board .my-cards-row .card-pt-badge {left:3px;bottom:4px}
+}
+@media(max-height:540px) {
+    #trump-modal .suit-picker-btn {height:70px;gap:2px}
+    #trump-modal .suit-picker-btn b {font-size:26px}
+    #trump-bid,#trump-suit-options {margin:4px 0}
+    #trump-modal-sub {display:none}
+    #bid-modal .bid-chip,#bid-modal .modal-pass-btn {min-height:26px}
+    #trick-meta-cluster {top:6px!important;left:8px;transform:none;flex-direction:column}
+}
+#compass-bar .bar-icon-btn svg {width:16px;height:16px;fill:none;stroke:#efcf8b;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#board .player-badge.active-turn {border-color:#ffde96;background:#352d1e}
+.modal .turn-ring-container.docked-inline {position:absolute;top:10px;right:10px;left:auto;width:26px;height:26px;transform:none;margin:0}
+#trump-bid,#bid-modal-title {padding-inline:24px}
+#board .my-cards-row .card.is-trump-card::after {content:'♛';inset:3px 4px auto auto;color:#624411;background:#f5d58a;font:13px Georgia}
+#board .my-cards-row .card.is-trump-card {box-shadow:inset 0 0 0 2px #efc36b,0 4px 10px #00141470!important}
+#board .my-cards-row .card:not(:last-child) .card-corner.bottom {visibility:hidden}
+#board .my-cards-row .card.is-trump-card .card-center-suit {text-decoration:underline;text-decoration-color:#c4892a;text-underline-offset:2px}
+#board .my-cards-row .card.playable:focus-visible {translate:0 -7px}
+#board .my-cards-row .card.playable.dragging-card {z-index:280!important}
+#bottom-action-row .action-btn-container:not(:has(button[style*="display: block"])) {display:none}
+body:has(#dramatic-reveal[style*="display: flex"]) #bottom-action-row {visibility:hidden}
+@media(min-width:1000px) {
+    #board .my-cards-row.dense-hand .card:not(:first-child) {margin-left:-12px!important}
+    #compass-bar .bar-icon-btn {padding:6px 10px!important;gap:6px}
+    #top-hud .trump-pill {font-size:12px}
+    #board .player-badge {padding:6px 12px}
+}
+@media(max-width:600px) {
+    #my-compass-role {max-width:calc(100vw - 235px)!important;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+    #board .my-cards-row .card.is-trump-card::after {font-size:10px;right:2px}
+    #trump-bid {font-size:10px;letter-spacing:.09em}
+    #trump-modal .suit-picker-btn strong {font-size:clamp(10px,3.1vw,13px)}
+    #bottom-action-row:has(.act-btn[style*="display: block"] ~ .act-btn[style*="display: block"]) #your-turn-banner {display:none}
+}
+@media(max-height:540px) {
+    #bid-modal .turn-ring-container.docked-inline,#trump-modal .turn-ring-container.docked-inline {top:3px;right:4px;width:21px;height:21px}
+    #bid-modal .hand-eval-pill {margin-right:20px}
+}
+#trump-status {border:none;background:transparent;font-family:inherit;opacity:1;padding:2px 3px}
+#trump-status:enabled {border-radius:5px;background:#ffffff0d;box-shadow:0 0 0 1px #f6dc9540}
+#trump-status:enabled:hover {color:#ffe1a2}
+body:has(:is(#bid-modal,#trump-modal)[style*="display: block"]) #board :is(#player-top,#player-right,#player-left,#casino-ring) {opacity:.45}
+#bid-modal .bid-chip {background:linear-gradient(#fff4da,#f2d59a);border-color:#fff2d6;box-shadow:0 2px #bc9052}
+#bid-modal .bid-chip:is(:hover,:focus-visible) {background:#ffcc68;box-shadow:0 3px #bc9052,0 0 0 2px #ffde95}
+@media(max-width:850px),(max-height:630px) {
+    #bottom-action-row {bottom:calc(var(--card-h) + 43px + env(safe-area-inset-bottom))}
+    #action-btn-container .act-btn {font-size:11px;padding-inline:9px;letter-spacing:0}
+}
+@media(orientation:landscape) and (max-height:540px) {
+    #bottom-action-row {bottom:calc(var(--card-h) + 27px + env(safe-area-inset-bottom))}
+    #board #player-bottom {bottom:5px!important}
+    #board .my-cards-row .card-corner {font-size:13px}
+    #board .my-cards-row .card-center-suit {font-size:20px}
+    #board .my-cards-row .card-pt-badge {font-size:9px;padding:0 2px}
+    #board #player-top .opp-cards-row {margin-top:2px}
+    #board #player-top .player-badge {font-size:10px;padding:2px 8px}
+    #bid-modal .modal-bid-history-row {margin-block:2px}
+    #bid-modal .hand-eval-pill {margin-block:2px}
+    #bid-modal {top:46%!important}
+}
+@media(max-height:680px) and (min-height:541px) {
+    #bid-modal {top:45%!important;max-height:calc(90svh - var(--card-h) - 70px)}
+}
+@media(max-width:360px) {
+    #top-hud .team-hud {padding-inline:4px}
+    #top-hud .team-name {font-size:9px;letter-spacing:0}
+    #top-hud #trump-status {font-size:9px}
+}
+@media(orientation:landscape) and (max-height:540px) {
+    #bottom-action-row {bottom:calc(var(--card-h) + 36px + env(safe-area-inset-bottom))}
+    #board:has(.trick-card) #player-top .opp-cards-row {visibility:hidden}
+}
+@media(orientation:landscape) and (max-height:540px) and (min-width:700px) {
+    #bottom-action-row {bottom:12px;left:12px;transform:none;max-width:calc(50vw - 180px)}
+}

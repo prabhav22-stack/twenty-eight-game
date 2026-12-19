@@ -101,38 +101,6 @@
 .modal-reshuffle-btn:hover, .modal-reshuffle-btn:active { transform: scale(1.03); box-shadow: 0 0 16px var(--gold-glow); }
 
 
-/* ==================== 3D HUMANLIKE DEALER DECK & DEALING ==================== */
-.dealer-deck {
-    position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%);
-    width: var(--card-w); height: var(--card-h);
-    border-radius: 7px;
-    background: repeating-linear-gradient(45deg, rgba(229,193,88,0.2) 0px, rgba(229,193,88,0.2) 2px, transparent 2px, transparent 8px),
-                radial-gradient(circle, #7f1d1d 0%, #3b0707 100%);
-    border: 1.5px solid #fff;
-    box-shadow: 1px 1px 0 #d4af37, 2px 2px 0 #fff, 3px 3px 0 #d4af37, 4px 4px 0 #fff, 6px 8px 24px rgba(0,0,0,0.85);
-    z-index: 130; pointer-events: none;
-    display: flex; align-items: center; justify-content: center;
-}
-.dealer-deck-badge {
-    position: absolute; top: -24px; bottom: auto; left: 50%; transform: translateX(-50%);
-    font-size: 0.58rem; font-weight: 800; letter-spacing: 1.2px; color: var(--gold-bright);
-    background: rgba(4, 20, 11, 0.92); border: 1px solid var(--gold-primary);
-    padding: 2px 8px; border-radius: 10px; white-space: nowrap; text-transform: uppercase;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.6);
-}
-.dealing-card-flyer {
-    position: absolute; top: 42%; left: 50%; transform: translate(-50%, -50%);
-    width: var(--card-w); height: var(--card-h);
-    border-radius: 7px; z-index: 145; pointer-events: none;
-    transform-origin: center center;
-    box-shadow: 0 10px 24px rgba(0,0,0,0.65);
-    will-change: transform, opacity;
-}
-.dealing-card-flyer.opp-flyer {
-    width: var(--opp-card-w);
-    height: var(--opp-card-h);
-}
-
 /* Language Selector Pills */
 .lang-selector-bar {
     display: flex; background: rgba(0,0,0,0.55); border: 1.5px solid rgba(229,193,88,0.45);
