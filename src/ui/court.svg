@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 218" fill="#102742" stroke="#102742" stroke-linejoin="round" stroke-linecap="round">
+  <defs>
+    <pattern id="diamonds" width="16" height="20" patternUnits="userSpaceOnUse">
+      <path d="M8 0 16 10 8 20 0 10Z" fill="#184064" stroke="#f7cf79"/>
+      <path d="M8 6 11 10 8 14 5 10Z" fill="#f4c36b" stroke="none"/>
+    </pattern>
+    <linearGradient id="gold" x2="1" y2=".5">
+      <stop stop-color="#c3812f"/><stop offset=".45" stop-color="#ffe59d"/><stop offset="1" stop-color="#dea344"/>
+    </linearGradient>
+    <g id="jack" stroke-width="1.6">
+      <path fill="url(#diamonds)" d="M25 4H140V109H4V41Z"/>
+      <path fill="#ba2539" d="M3 60 26 43 29 105 3 125Z"/>
+      <path d="m12 62 8-6v35l-8 8z" fill="url(#gold)"/>
+      <!-- The sword and its guard -->
+      <path d="M114 78V15l6-12 6 12v65" fill="#fdf4d9"/>
+      <path d="M120 8v71h6V15Z" fill="#8294a7"/>
+      <path d="m111 80 18-1-3 30h-14Z" fill="#d13a37"/>
+      <path d="M100 76q-4-8 4-9l4 5h23l3-5q8 1 4 9l-11 3-7 6-6-6Z" fill="url(#gold)"/>
+      <!-- Mantle, hair and face -->
+      <path d="M2 105q8-22 43-24l28-8q24 0 34 19l27 17-12 15-50 3Z" fill="#bd2037"/>
+      <path d="M40 27Q27 47 33 58q-13 13-3 23 16 12 30-1l15-53Z"/>
+      <path d="M84 32 87 48l8 12-7 2q3 4-2 6l1 4-3 6-15-1 1 10-16 3-4-28q-14-6-6-17l8 2 4-14Z" fill="#ffedc4"/>
+      <path d="M50 50q-6-5-4 3l4 5m12-9 9-5 12 2m-16 4q7-4 13 1l-11 1m13 1-2 7 4 1m-6 7 9-1M69 77l-10-6" fill="none"/>
+      <circle cx="75" cy="51" r="1.8"/>
+      <path d="M60 36Q49 50 57 55t0 10q9 14-1 23l-15-4q13-8 5-20t-1-29Z"/>
+      <g fill="none" stroke="#ffc763" stroke-width="1.3">
+        <path d="M40 41q-8 10 1 22t-5 16q-6 0-3-6t5 0M49 63q12 13 1 19m-2-44q-16 8-1 21m8-19q-6 10 1 20"/>
+      </g>
+      <!-- Crown -->
+      <path d="M31 38 23 7l20 12L47 3l14 13L74 3l5 16L95 8l-6 30Z" fill="url(#gold)"/>
+      <path d="M30 28q30-9 61 0l-2 10q-31-8-57 1Z" fill="#c9273e"/>
+      <path d="M31 32q31-8 58 0" stroke="#ffe89b" fill="none"/>
+      <path d="m55 26 6-6 6 6-6 7Z" fill="#ffdf78"/>
+      <path d="m38 12 4 7-4 3-5-4zm42 7 5-7 4 6-5 4Z"/>
+      <path d="M4 105 36 80l44 30-15 16Z" fill="url(#diamonds)"/>
+      <path d="M26 84 34 77l55 33-11 6ZM95 82l8 7-25 26-10-7Z" fill="url(#gold)"/>
+      <path d="m43 81 16 7 22-8-11 20Z" fill="#fff2cf"/>
+      <path d="M112 87q-12-7-11 3l4 13 13 7 10-10q6-14-7-13Z" fill="#ffedc4"/>
+      <path d="m112 90 15 1m-15 4 14 1m-14 4 12 1" fill="none"/>
+    </g>
+  </defs>
+  <rect x="2" y="2" width="140" height="214" rx="3" fill="#ffedc4" stroke-width="3"/>
+  <use href="#jack"/><use href="#jack" transform="rotate(180 72 109)"/>
+  <path d="M2 98 142 119v-12L2 86Z" fill="url(#gold)"/>
+  <path d="M2 92 142 113" stroke-width="2"/>
+  <path d="M72 129C63 119 43 109 53 97Q61 87 72 98 82 87 91 97 101 109 72 129Z" fill="#bd2037" stroke="#ffda83" stroke-width="3"/>
+</svg>

@@ -3,6 +3,7 @@ const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)')
  * UIController - DOM Bindings, POV Projection, HUD Orchestration & Input Controller
  * Bridges authoritative engine state to visual cards, felt table, and tactile animations.
  */
+import { recordMatchInCareer } from './stats.js';
 import { RenderQueue } from './RenderQueue.js';
 import { playSound, triggerHaptic, getAudioContext } from './AudioHaptics.js';
 import { BackendAPI } from '../net/BackendAPI.js';
@@ -19,6 +20,19 @@ export function getTurnDurationMs(engine, seat) {
     if (legal && legal.length <= 1) return 10000; // Forced move doesn't need 60s
     const pace = Math.max(0.5, Math.min(1.5, window.GAME_SPEED_MULTIPLIER || 1.0));
     return Math.round(35000 * pace);
+}
+
+// A single face template for both the hand and the center of the table.
+// Keep the index separate so it remains readable in a tightly fanned hand.
+function cardFace({rank, suit, value}) {
+    const index = `<span>${rank}</span><span class="corner-suit">${suit}</span>`;
+    const court = ['J', 'K', 'Q'].includes(rank);
+    return `
+        ${value > 0 ? `<div class="card-pt-badge">+${value}</div>` : ''}
+        <div class="card-corner">${index}</div>
+        <div class="card-center-suit${court ? ' court-suit' : ''}">${suit}</div>
+        <div class="card-corner bottom">${index}</div>
+    `;
 }
 
 export class UIController {
@@ -92,6 +106,7 @@ export class UIController {
     updateRecentTrickDock() {
         const dock = document.getElementById('recent-trick-dock');
         const dockText = document.getElementById('recent-trick-dock-text');
+        if (dock && !this.engine.roundTricks?.length) dock.style.display = 'none';
         if (dock && dockText && this.engine.roundTricks && this.engine.roundTricks.length > 0) {
             let lastTrk = this.engine.roundTricks[this.engine.roundTricks.length - 1];
             let wName = COMPASS_SHORT[lastTrk.winningPlayer] || `P${lastTrk.winningPlayer}`;
@@ -148,7 +163,7 @@ export class UIController {
         this.turnCountdownTimer = null;
         this.turnTimerSeat = -1;
         this.animQueue = new RenderQueue(this);
-        this.activeTrickTimeline = null;
+        this.sweepAnimations = [];
         this.trickBeat2Timer = null;
         this.trickBreathingTimer = null;
         this._trickAnimSeq = 0;
@@ -176,14 +191,8 @@ export class UIController {
             clearTimeout(this.trickBreathingTimer);
             this.trickBreathingTimer = null;
         }
-        if (this.activeTrickTimeline) {
-            try { this.activeTrickTimeline.kill(); } catch (e) {}
-            this.activeTrickTimeline = null;
-        }
-        const table = document.getElementById('center-table');
-        if (table && window.gsap) {
-            try { gsap.killTweensOf(table.querySelectorAll('.trick-card')); } catch (e) {}
-        }
+        this.sweepAnimations.forEach(animation => animation.cancel());
+        this.sweepAnimations = [];
         this._trickAnimSeq = (this._trickAnimSeq || 0) + 1;
     }
 
@@ -194,71 +203,19 @@ export class UIController {
 
     updatePlayerNames() {
         let t = I18N[currentLang] || I18N.en;
-        const botRoles = {
-            1: { en: "East ⚔️ (Striker)", hi: "ईस्ट ⚔️ (हमलावर)" },
-            2: { en: "Partner 🛡️ (Wingman)", hi: "साथी 🛡️ (वफादार)" },
-            3: { en: "West ♟️ (Saboteur)", hi: "वेस्ट ♟️ (चालबाज़)" }
-        };
-
-        if(viewMode === 'BOARD') {
-            for(let i=0; i<4; i++) {
-                let isHuman = humanSeats.includes(i);
-                let dir = COMPASS_FULL[i];
-                let dirName = currentLang === 'hi' ? (t.dirs && t.dirs[dir] ? t.dirs[dir] : dir) : dir;
-                let isDefault = !playerCustomNames[i] || COMPASS_FULL.includes(playerCustomNames[i]);
-                if (isHuman) {
-                    let pName = isDefault ? dirName : playerCustomNames[i];
-                    this.playerNames[i] = `👤 ${pName}`;
-                } else {
-                    let role = botRoles[i] ? (currentLang === 'hi' ? botRoles[i].hi : botRoles[i].en) : `🤖 ${dirName}`;
-                    this.playerNames[i] = role;
-                }
+        const hi = currentLang === 'hi';
+        const spectating = mySeat === 99;
+        this.playerNames = COMPASS_FULL.map((dir, seat) => {
+            const direction = hi ? t.dirs[dir] : ['South', 'East', 'North', 'West'][seat];
+            if (seat === mySeat) return hi ? 'आप' : 'You';
+            if (humanSeats.includes(seat) && !COMPASS_FULL.includes(playerCustomNames[seat])) {
+                return playerCustomNames[seat] || direction;
             }
-            const t1Header = document.getElementById('t1-header');
-            const t2Header = document.getElementById('t2-header');
-            if (t1Header) t1Header.innerText = currentLang === 'hi' ? "टीम 1 (द व उ)" : "Team 1 (S & N)";
-            if (t2Header) t2Header.innerText = currentLang === 'hi' ? "टीम 2 (पू व प)" : "Team 2 (E & W)";
-            return;
-        }
-
-        for(let i=0; i<4; i++) {
-            let isHuman = humanSeats.includes(i);
-            let dir = COMPASS_FULL[i];
-            let dirShort = COMPASS_SHORT[i];
-            let dirName = currentLang === 'hi' ? (t.dirs && t.dirs[dir] ? t.dirs[dir] : dir) : dir;
-            let isDefaultName = !playerCustomNames[i] || COMPASS_FULL.includes(playerCustomNames[i]);
-            let displayName = isDefaultName ? dirName : playerCustomNames[i];
-
-            if (i === mySeat) { 
-                let youLabel = myNickname || (currentLang === 'hi' ? 'आप' : 'You');
-                this.playerNames[i] = `👤 ${youLabel} (${dirShort})`; 
-            } else if (isHuman) {
-                this.playerNames[i] = `👤 ${displayName} (${dirShort})`;
-            } else {
-                // Distinctive AI Personalities relative to mySeat (or Compass if spectator)
-                let baseSeat = (mySeat === 99) ? 0 : mySeat;
-                if (i === (baseSeat + 2) % 4) {
-                    this.playerNames[i] = (currentLang === 'hi' ? "🛡️ साथी" : "🛡️ Partner") + ` (${dirShort})`;
-                } else if (i === (baseSeat + 1) % 4) {
-                    this.playerNames[i] = (currentLang === 'hi' ? `⚔️ ${dirName}` : `⚔️ ${dirName} (Striker)`);
-                } else if (i === (baseSeat + 3) % 4) {
-                    this.playerNames[i] = (currentLang === 'hi' ? `♟️ ${dirName}` : `♟️ ${dirName} (Saboteur)`);
-                } else {
-                    this.playerNames[i] = `🤖 ${displayName}`;
-                }
-            }
-        }
-        let myTeamNum = (mySeat === 0 || mySeat === 2) ? 1 : 2;
-        let isHi = (currentLang === 'hi');
-        let t1Header = document.getElementById('t1-header');
-        let t2Header = document.getElementById('t2-header');
-        if (mySeat === 99) {
-            if (t1Header) t1Header.innerText = isHi ? "टीम 1 (द व उ)" : "Team 1 (S & N)";
-            if (t2Header) t2Header.innerText = isHi ? "टीम 2 (पू व प)" : "Team 2 (E & W)";
-        } else {
-            if (t1Header) t1Header.innerText = isHi ? `आप (T${myTeamNum})` : `YOU (T${myTeamNum})`;
-            if (t2Header) t2Header.innerText = isHi ? "विरोधी" : "OPPONENTS";
-        }
+            if (!spectating && seat === (mySeat + 2) % 4) return hi ? 'साथी' : 'Partner';
+            return direction;
+        });
+        document.getElementById('t1-header').textContent = spectating ? 'N + S' : hi ? 'आपकी टीम' : 'Your team';
+        document.getElementById('t2-header').textContent = spectating ? 'E + W' : hi ? 'विरोधी' : 'Opponents';
     }
 
     renderAuctionResult() {
@@ -312,7 +269,7 @@ export class UIController {
         const positions = ['bottom', 'right', 'top', 'left'];
         let visualPos = getVisualPosition(pIndex);
         const seatEl = document.getElementById(`player-${positions[visualPos]}`);
-        if (!seatEl || !window.gsap) return;
+        if (!seatEl || !window.gsap || reduceMotion()) return;
 
         const cards = seatEl.querySelectorAll('.card, .card-back');
         if (!cards || cards.length === 0) return;
@@ -367,7 +324,7 @@ export class UIController {
         if (!cards || cards.length === 0) return;
 
         const targetCard = cards[Math.floor(Math.random() * cards.length)];
-        if (window.gsap && targetCard) {
+        if (window.gsap && targetCard && !reduceMotion()) {
             let pos = positions[visualPos];
             let move = (pos === 'top') ? { y: 14 } : (pos === 'left' ? { x: 14 } : (pos === 'right' ? { x: -14 } : { y: -14 }));
             await gsap.to(targetCard, { ...move, duration: 0.30, ease: "power2.out" });
@@ -377,17 +334,16 @@ export class UIController {
     }
 
     generateGamePointsHTML(pts) {
-        if (pts === 0) return `<span style="color:#64748b;">0</span>`;
-        if (pts > 0) return Array(pts).fill(`<span class="score-heart" style="color:#ef4444;">♥</span>`).join('');
-        return Array(Math.abs(pts)).fill(`<span class="score-spade" style="color:#38bdf8;">♠</span>`).join('');
+        const label = currentLang === 'hi' ? 'गेम अंक' : 'Game points';
+        return `<span title="${label}" aria-label="${label} ${pts}">${pts > 0 ? '+' : ''}${Number(pts)}</span>`;
     }
-    
+
     updateNumberAnim(elementId, newValue) {
         const el = document.getElementById(elementId);
         if (!el) return;
         if (el.innerText !== String(newValue)) {
             el.innerText = newValue;
-            if (window.gsap) {
+            if (window.gsap && !reduceMotion()) {
                 gsap.fromTo(el,
                     { scale: 1.45, color: '#fef08a' },
                     { scale: 1, color: 'inherit', duration: 0.35, ease: 'back.out(2)' }
@@ -408,27 +364,13 @@ export class UIController {
         clearTimeout(window._uiLockSafetyTimer);
         window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 2000);
 
-        const commitPlay = () => {
-            if (this.engine.phase !== 'PLAYING' || this.engine.currentTurn !== mySeat) {
-                uiLocked = false;
-                return;
-            }
-            if (gameMode === 'multi') sendNetMessage({ type: 'PLAY_CARD', player: mySeat, cardIndex: cardIndex });
-            else { this.engine.playCard(mySeat, cardIndex); this.gameLoop(); }
-        };
-
-        if (cardEl && window.gsap && !reduceMotion()) {
-            gsap.to(cardEl, {
-                y: -70,
-                opacity: 0.5,
-                scale: 0.95,
-                duration: 0.26,
-                ease: "power2.in",
-                onComplete: commitPlay
-            });
-        } else {
-            commitPlay();
+        if (cardEl) {
+            const rect = cardEl.getBoundingClientRect();
+            this.playOrigin = {x:rect.left + rect.width / 2, y:rect.top + rect.height / 2,
+                card:this.engine.players[mySeat][cardIndex], time:performance.now()};
         }
+        if (gameMode === 'multi') sendNetMessage({type:'PLAY_CARD', player:mySeat, cardIndex});
+        else { this.engine.playCard(mySeat, cardIndex); this.gameLoop(); }
         return true;
     }
 
@@ -470,6 +412,7 @@ export class UIController {
             hasMoved = false;
             this.isCardDragging = true;
             try { cardEl.setPointerCapture(e.pointerId); } catch(err) {}
+            cardEl.style.setProperty('--drag', getComputedStyle(cardEl).transform);
             cardEl.classList.add('dragging-card');
             cardEl.style.zIndex = '300';
         };
@@ -484,7 +427,7 @@ export class UIController {
             if (hasMoved) {
                 dy = Math.min(dy, 12);
                 let dragRot = baseRot + dx * 0.12;
-                cardEl.style.transform = `translate(${dx}px, ${dy}px) rotate(${dragRot}deg) scale(1.12)`;
+                cardEl.style.setProperty('--drag', `translate(${dx}px, ${dy}px) rotate(${dragRot}deg) scale(1.08)`);
                 if (dy < -55) {
                     if (centerTable) centerTable.classList.add('drag-target-active');
                 } else {
@@ -521,35 +464,7 @@ export class UIController {
             let dt = Math.max(1, performance.now() - startTime);
             let vy = (dy / dt) * 1000;
 
-            if (hasMoved && (dy < -55 || vy < -220)) {
-                // Flick to play onto table
-                uiLocked = true;
-                clearTimeout(window._uiLockSafetyTimer);
-                window._uiLockSafetyTimer = setTimeout(() => { uiLocked = false; }, 2000);
-                const commitFlick = () => {
-                    if (this.engine.phase !== 'PLAYING' || this.engine.currentTurn !== mySeat) {
-                        uiLocked = false;
-                        return;
-                    }
-                    if (autoPlaySeats[mySeat]) { this.resumeManualControl(); }
-                    if (typeof mySeat !== 'undefined' && mySeat >= 0 && mySeat < 4) consecutiveTimeouts[mySeat] = 0;
-                    if (gameMode === 'multi') sendNetMessage({type:'PLAY_CARD', player: mySeat, cardIndex: cardIndex});
-                    else { this.engine.playCard(mySeat, cardIndex); this.gameLoop(); }
-                };
-                if (window.gsap) {
-                    gsap.to(cardEl, {
-                        y: dy - 90,
-                        opacity: 0.4,
-                        scale: 0.95,
-                        duration: 0.24,
-                        ease: "power2.in",
-                        onComplete: commitFlick
-                    });
-                } else {
-                    commitFlick();
-                }
-            } else if (!hasMoved) {
-                // Click/tap to play
+            if (!hasMoved || dy < -55 || (dy < -16 && vy < -220)) {
                 this.playCardFromUI(cardIndex, cardEl);
             } else {
                 // Snap back into hand
@@ -818,7 +733,7 @@ export class UIController {
                 if (!badge.classList.contains(haloClass)) {
                     badge.classList.remove('trick-winner-halo-friend', 'trick-winner-halo-enemy');
                     badge.classList.add(haloClass);
-                    if (window.gsap) {
+                    if (window.gsap && !reduceMotion()) {
                         gsap.fromTo(badge, { scale: 1.12 }, { scale: 1.04, duration: 0.28, ease: "back.out(1.8)" });
                     }
                 }
@@ -857,13 +772,14 @@ export class UIController {
         }
 
         let ptsWord = (t && t.pts) ? t.pts : (currentLang === 'hi' ? 'अंक' : 'pts');
-        let potLabel = (t && t.trickPot) ? t.trickPot : (currentLang === 'hi' ? 'चाल के अंक' : 'Trick Pot');
 
+        if (this.engine.phase === 'ROUND_OVER') return;
         if (this.engine.trickCards.length === 0) {
             this.clearTrickWinnerHalo();
             if (winPill) winPill.style.display = 'none';
-            let leaderName = this.playerNames[this.engine.currentTurn];
-            if (ptsPill) ptsPill.innerHTML = `<span>💰 ${potLabel}: 0 ${ptsWord}</span>`;
+            const lead = this.playerNames[this.engine.currentTurn];
+            if (ptsPill) ptsPill.textContent = this.engine.currentTurn === mySeat ? ''
+                : currentLang === 'hi' ? `चाल · ${lead}` : `${lead} leads`;
             // Show your-turn banner if it's human's lead
             if (this.engine.currentTurn === mySeat && mySeat !== 99) {
                 if (typeof showYourTurnBanner === 'function') showYourTurnBanner(currentLang === 'hi' ? 'आपकी बारी · चाल चलें' : 'Your turn · Lead a card', 0);
@@ -897,8 +813,7 @@ export class UIController {
 
                 winPill.className = `trick-winner-pill ${isUserTeam ? 'winner-user-team' : 'winner-opp-team'}`;
                 winPill.innerHTML = `
-                    <span>${isUserTeam ? '👑' : '⚔️'}</span>
-                    <span>Winning: ${seatLabel}</span>
+                    <span>${currentLang === 'hi' ? 'आगे' : 'Winning'} · ${seatLabel.split(' (')[0]}</span>
                     ${cardBadgeHTML}
                 `;
                 winPill.style.display = 'flex';
@@ -909,14 +824,14 @@ export class UIController {
             let ledColor = (ledSuit === '♥' || ledSuit === '♦') ? '#f87171' : '#f8fafc';
             if (ptsPill) {
                 ptsPill.innerHTML = `
-                    <span>Led: <b style="color:${ledColor}; font-weight:800;">${ledSuit}</b></span>
+                    <span>${currentLang === 'hi' ? 'चाल' : 'Led'} <b style="color:${ledColor}; font-weight:800;">${ledSuit}</b></span>
                     <span style="opacity:0.4;">•</span>
-                    <span>${potLabel}: <b>${pts}</b> ${ptsWord}</span>
+                    <span><b>${pts}</b> ${ptsWord}</span>
                 `;
             }
 
             // Show/hide banner based on whose turn it is mid-trick with context-aware void guidance
-            if (this.engine.currentTurn === mySeat && mySeat !== 99) {
+            if (this.engine.phase === 'PLAYING' && this.engine.currentTurn === mySeat && mySeat !== 99) {
                 let myHand = this.engine.players[mySeat] || [];
                 let leadSuit = this.engine.leadSuit || (this.engine.trickCards[0] && this.engine.trickCards[0].card ? this.engine.trickCards[0].card.suit : null);
                 let hasLead = leadSuit ? myHand.some(c => c && c.suit === leadSuit) : true;
@@ -972,22 +887,22 @@ export class UIController {
         const pairBadgeEl = document.getElementById('pair-badge');
         if (pairBadgeEl) pairBadgeEl.style.display = this.engine.pairDeclared ? 'inline-block' : 'none';
         
-        if (this.engine.highestBidder !== -1) {
-            let bidTeam = (this.engine.highestBidder === mySeat || this.engine.highestBidder === (mySeat+2)%4) ? 1 : 2;
-            if(mySeat === 99) bidTeam = (this.engine.highestBidder === 0 || this.engine.highestBidder === 2) ? 1 : 2;
-            
-            if (bidTeam === 1) {
-                if (t1Target) { t1Target.style.display = 'inline-block'; t1Target.innerText = `🎯 ${this.engine.currentBid}`; }
-                if (t2Target) t2Target.style.display = 'none';
-            } else {
-                if (t2Target) { t2Target.style.display = 'inline-block'; t2Target.innerText = `🎯 ${this.engine.currentBid}`; }
-                if (t1Target) t1Target.style.display = 'none';
-            }
-        } else {
-            if (t1Target) t1Target.style.display = 'none';
-            if (t2Target) t2Target.style.display = 'none';
-        }
+        const bidder = this.engine.highestBidder;
+        const firstBids = bidder >= 0 && (bidder % 2 === 0) === showT1First;
+        t1Target.style.display = firstBids ? 'inline-block' : 'none';
+        t2Target.style.display = bidder >= 0 && !firstBids ? 'inline-block' : 'none';
 
+        for (const [side, points, target] of [
+            ['t1', showT1First ? this.engine.t1TrickPts : this.engine.t2TrickPts, t1Target],
+            ['t2', showT1First ? this.engine.t2TrickPts : this.engine.t1TrickPts, t2Target]
+        ]) {
+            const hasBid = target.style.display === 'inline-block';
+            const goal = hasBid ? this.engine.currentBid : 28;
+            const meter = document.querySelector('.team-hud.' + side);
+            meter.style.setProperty('--earned', Math.min(100, points * 100 / goal) + '%');
+            if (hasBid) target.textContent = (currentLang === 'hi' ? 'लक्ष्य ' : 'Bid ') + goal;
+        }
+        this.updateRecentTrickDock();
         let t = I18N[currentLang] || I18N.en;
         const bidStatusEl = document.getElementById('bid-status');
         const trumpStatusEl = document.getElementById('trump-status');
@@ -1003,7 +918,9 @@ export class UIController {
             if (bidStatusEl) bidStatusEl.innerText = this.engine.highestBidder === -1 ? t.bidding : `BID: ${this.engine.currentBid} (${COMPASS_SHORT[this.engine.highestBidder]})`;
             if (trumpStatusEl) trumpStatusEl.innerText = t.phase1;
         } else if (this.engine.highestBidder !== -1) {
-            if (bidStatusEl) bidStatusEl.innerText = `${this.engine.currentBid} (${COMPASS_SHORT[this.engine.highestBidder]})`;
+            if (bidStatusEl) bidStatusEl.innerText = this.engine.phase === 'SET_TRUMP'
+                ? (currentLang === 'hi' ? 'तुरुप चुनें' : 'Set trump')
+                : `${currentLang === 'hi' ? 'चाल' : 'Trick'} ${Math.min(8, this.engine.roundTricks.length + 1)} / 8`;
             if (this.engine.trumpRevealed) {
                 if (trumpStatusEl) {
                     const suit = this.engine.trumpSuit || '♠';
@@ -1012,10 +929,9 @@ export class UIController {
                     trumpStatusEl.innerHTML = `${t.trump} · <strong style="color:${suitColor}">${t.suits[suit]}</strong>`;
                 }
             } else if (mySeat === this.engine.highestBidder && this.engine.trumpSuit) {
-                const suit = this.engine.trumpSuit; const suitColor = (suit === '♥' || suit === '♦') ? '#ff969d' : '#acdeff';
                 if (trumpStatusEl) {
                     trumpStatusEl.style.display = 'inline-block';
-                    trumpStatusEl.innerHTML = `${t.trump}: <span style="color:${suitColor}; font-size:0.95rem; font-weight:bold;">${suit}</span> (${currentLang === 'hi' ? 'गुप्त' : 'Secret'})`;
+                    trumpStatusEl.textContent = currentLang === 'hi' ? 'तुरुप देखें' : 'Peek trump';
                 }
             } else {
                 if (trumpStatusEl) {
@@ -1025,6 +941,13 @@ export class UIController {
             }
         }
 
+        // Compass fixes seat badges and trick directions. Keep the private
+        // hand in reach at the bottom, independent of the user's seat.
+        const dock = document.getElementById('private-hand');
+        const useDock = mySeat !== 99 && getVisualPosition(mySeat) !== 0;
+        if (!useDock || !this.dealingAnimationActive) dock.replaceChildren();
+        dock.hidden = !useDock;
+        document.getElementById('player-bottom').classList.toggle('remote-seat', useDock || mySeat === 99);
         const positions = ['bottom', 'right', 'top', 'left'];
         let userValidPlays = (this.engine.phase === 'PLAYING' && this.engine.currentTurn === mySeat && mySeat !== 99) ? this.engine.getValidPlayIndices(mySeat) : [];
 
@@ -1040,7 +963,7 @@ export class UIController {
             let isCurrent = (actualPlayerIndex === this.engine.currentTurn && this.engine.phase !== 'ROUND_OVER' && !isDealing);
             if (isCurrent) badgeClass += ' active-turn'; 
 
-            let bidderCrown = (actualPlayerIndex === this.engine.highestBidder) ? ' 🎯' : '';
+            const bidderCrown = actualPlayerIndex === this.engine.highestBidder ? '<span class="bidder-mark" title="Bid winner">♛</span>' : '';
             let cardCount = (this.engine.players[actualPlayerIndex] || []).length;
             let partnerIdx = (mySeat === 99) ? 2 : (mySeat + 2) % 4;
 
@@ -1059,7 +982,8 @@ export class UIController {
 
             // If a deal animation is actively flying cards into existing DOM slots, preserve those card DOM nodes
             // so in-flight onCardLanded callbacks never target detached elements and leave cards hidden.
-            const existingHandCards = el.querySelectorAll('[data-seat][data-card-idx]');
+            const handContainer = isMe && useDock ? dock : el;
+            const existingHandCards = handContainer.querySelectorAll('[data-seat][data-card-idx]');
             if (this.dealingAnimationActive && this.isDealingState && this._dealFlyersBuilt && existingHandCards.length === cardCount && cardCount > 0) {
                 const badgeElOnly = el.querySelector('.player-badge');
                 if (badgeElOnly) {
@@ -1074,7 +998,7 @@ export class UIController {
                 this.isCardDragging = false;
             }
             const safePlayerName = this._escapeHtml(this.playerNames[actualPlayerIndex]);
-            el.innerHTML = `<div class="${badgeClass}">${safePlayerName}${bidderCrown} <span class="card-cnt" id="badge-cnt-${actualPlayerIndex}">${displayedCount}</span></div>${bidBadge}`; 
+            el.innerHTML = `<div class="${badgeClass}"><span class="player-label">${safePlayerName}</span>${bidderCrown} <span class="card-cnt" id="badge-cnt-${actualPlayerIndex}">${displayedCount}</span></div>${bidBadge}`;
             const badgeEl = el.querySelector('.player-badge');
             if (activeBubble) el.appendChild(activeBubble);
             if (badgeEl) this.updateTurnUrgencyRing(badgeEl, isCurrent, actualPlayerIndex);
@@ -1113,21 +1037,13 @@ export class UIController {
                         div.style.opacity = '0';
                     }
 
-                    let ptBadge = card.value > 0 ? `<div class="card-pt-badge">+${card.value}</div>` : '';
-
-                    div.innerHTML = `
-                        ${ptBadge}
-                        <div class="card-corner"><span>${card.rank}</span><span class="corner-suit">${card.suit}</span></div>
-                        <div class="card-center-suit">${card.suit}</div>
-                        <div class="card-corner bottom"><span>${card.rank}</span><span class="corner-suit">${card.suit}</span></div>
-                    `;
-
+                    div.innerHTML = cardFace(card);
+                    div.setAttribute('aria-label', `${card.rank} ${t.suits[card.suit]} · ${card.value} ${t.pts}`);
                     if (isMyTurnToPlay && !isPlayable) div.classList.add('unplayable');
                     if (isPlayable) {
                         div.classList.add('playable');
                         div.setAttribute('role', 'button');
                         div.tabIndex = 0;
-                        div.setAttribute('aria-label', card.rank + card.suit + ' · ' + card.value);
                         div.onkeydown = event => {
                             if (event.key !== 'Enter' && event.key !== ' ') return;
                             event.preventDefault();
@@ -1149,7 +1065,7 @@ export class UIController {
                     row.appendChild(div);
                 });
                 this.attachMagneticScrub(row);
-                el.appendChild(row);
+                handContainer.appendChild(row);
             } else {
                 const row = document.createElement('div');
                 row.className = 'opp-cards-row';
@@ -1258,7 +1174,6 @@ export class UIController {
         const div = document.createElement('div');
         let visualPos = getVisualPosition(pIndex);
         let partnerClass = (pIndex === (mySeat + 2) % 4 && mySeat !== 99) ? 'partner-card' : '';
-        let ptBadge = card.value > 0 ? `<div class="card-pt-badge">+${card.value}</div>` : '';
         let isRed = (card.suit === '♥' || card.suit === '♦' || card.suit === 'hearts' || card.suit === 'diamonds');
         
         const seatKeys = ['S', 'E', 'N', 'W'];
@@ -1268,164 +1183,27 @@ export class UIController {
         div.style.zIndex = baseZ;
         div.style.opacity = '1';
         div.style.visibility = 'visible';
-        div.innerHTML = `
-            ${ptBadge}
-            <div class="card-corner"><span>${card.rank}</span><span class="corner-suit">${card.suit}</span></div>
-            <div class="card-center-suit">${card.suit}</div>
-            <div class="card-corner bottom"><span>${card.rank}</span><span class="corner-suit">${card.suit}</span></div>
-        `;
+        div.innerHTML = cardFace(card);
         table.appendChild(div);
 
-        // 4-Point Directional Cross Fan: Wide non-overlapping diamond offset
-        // East starts at +40px, clear of North's card, keeping all top-left corner indices 100% visible
-        if (!window.gsap || reduceMotion()) {
-            const [x,y,angle] = [[0,43,2],[60,0,5],[0,-43,-2],[-60,0,-5]][visualPos];
-            div.style.transform = `translate(${x - 50}%, ${y - 50}%) rotate(${angle}deg)`;
-            if (!reduceMotion()) {
-                div.animate([{ translate: `${x}px ${y}px`, opacity: 0 }, { translate: '0 0', opacity: 1 }],
-                    { duration: 260, easing: 'ease-out', delay: delaySec * 1000, fill: 'backwards' });
-            }
-            return;
-        }
-        if (window.gsap) {
-            gsap.set(div, { xPercent: -50, yPercent: -50 });
-
-            const rect = div.getBoundingClientRect();
-            const cardW = rect.width || 68;
-            const cardH = rect.height || 96;
-            const offsetX = Math.round(cardW * 0.55);
-            const offsetY = Math.round(cardH * 0.42);
-
-            let startX = 0, startY = 0;
-            let endX = 0, endY = 0, endRot = 0;
-
-            if (visualPos === 0) {
-                // South (Bottom / You): (0, +0.42 * cardHeight), zIndex 30
-                startX = (Math.random() - 0.5) * 4;
-                startY = offsetY + 14;
-                endX = 0;
-                endY = offsetY;
-                endRot = (Math.random() - 0.5) * 2;
-            } else if (visualPos === 1) {
-                // East (Right): (+0.55 * cardWidth, 0), zIndex 20
-                startX = offsetX + 12;
-                startY = (Math.random() - 0.5) * 4;
-                endX = offsetX;
-                endY = 0;
-                endRot = 4 + (Math.random() - 0.5) * 2;
-            } else if (visualPos === 2) {
-                // North (Top / Partner): (0, -0.42 * cardHeight), zIndex 10
-                startX = (Math.random() - 0.5) * 4;
-                startY = -(offsetY + 14);
-                endX = 0;
-                endY = -offsetY;
-                endRot = -1 + (Math.random() - 0.5) * 2;
-            } else if (visualPos === 3) {
-                // West (Left): (-0.55 * cardWidth, 0), zIndex 15
-                startX = -(offsetX + 12);
-                startY = (Math.random() - 0.5) * 4;
-                endX = -offsetX;
-                endY = 0;
-                endRot = -4 + (Math.random() - 0.5) * 2;
-            }
-
-            // Fly from the actual seat, respecting compass and rotated layouts.
+        // Percent offsets stay correct if the phone rotates mid-trick.
+        const [x, y, tilt] = [[0,43,2],[68,0,5],[0,-43,-2],[-68,0,-5]][visualPos];
+        div.style.transform = `translate(${x - 50}%, ${y - 50}%) rotate(${tilt}deg)`;
+        if (!reduceMotion() && div.animate) {
             const source = document.getElementById(['player-bottom','player-right','player-top','player-left'][visualPos]);
-            if (source) {
-                const from = source.getBoundingClientRect();
-                startX = (from.left + from.width / 2 - rect.left - rect.width / 2) * 0.72;
-                startY = (from.top + from.height / 2 - rect.top - rect.height / 2) * 0.72;
-            }
-            let startRot = endRot + (Math.random() - 0.5) * 16;
-
-            gsap.fromTo(div, 
-                { 
-                    xPercent: -50,
-                    yPercent: -50,
-                    x: startX, 
-                    y: startY, 
-                    scale: 1.06, 
-                    rotation: startRot, 
-                    opacity: 0.85,
-                    boxShadow: "0 10px 22px rgba(0,0,0,0.5)"
-                },
-                { 
-                    xPercent: -50,
-                    yPercent: -50,
-                    x: endX, 
-                    y: endY, 
-                    scale: 1, 
-                    rotation: endRot, 
-                    opacity: 1, 
-                    duration: 0.42 / (window.GAME_SPEED_MULTIPLIER || 1),
-                    delay: delaySec, 
-                    ease: "power2.out", 
-                    boxShadow: "0 4px 10px rgba(0,0,0,0.6)",
-                    onComplete: () => {
-                        div.style.opacity = '1';
-                        div.style.visibility = 'visible';
-                    }
-                }
-            );
-
-            // Subtle gold sheen when placing high-point master honors (Jack=3, 9=2)
-            if (card.value >= 2) {
-                gsap.to(div, {
-                    boxShadow: "0 0 16px rgba(229, 193, 88, 0.7), 0 4px 12px rgba(0,0,0,0.6)",
-                    duration: 0.35,
-                    yoyo: true,
-                    repeat: 1,
-                    delay: 0.15
-                });
-            }
-
-            // Dramatic luminous flare when cutting with Trump (GPU filter)
-            let isTrump = (this.engine.trumpRevealed && card.suit === this.engine.trumpSuit);
-            if (isTrump) {
-                let trumpGlow = (card.suit === '♥' || card.suit === '♦') ? 'rgba(239, 68, 68, 0.9)' : 'rgba(56, 189, 248, 0.9)';
-                gsap.fromTo(div,
-                    { filter: `drop-shadow(0 0 16px ${trumpGlow})` },
-                    { filter: 'drop-shadow(0 0 0px transparent)', duration: 0.85, ease: "power1.out", delay: 0.1 }
-                );
-            }
-        }
-        if (card.value > 0 && window.gsap) {
-            const board = document.getElementById('board');
-            const potPill = document.getElementById('trick-pts-pill');
-            if (board && potPill) {
-                const floatCoin = document.createElement('div');
-                floatCoin.className = 'pot-coin-float';
-                floatCoin.innerText = `+${card.value}`;
-                board.appendChild(floatCoin);
-
-                const cardRect = div.getBoundingClientRect();
-                const boardRect = board.getBoundingClientRect();
-                const potRect = potPill.getBoundingClientRect();
-
-                const startX = cardRect.left + cardRect.width / 2 - boardRect.left;
-                const startY = cardRect.top + cardRect.height / 2 - boardRect.top;
-                const endX = potRect.left + potRect.width / 2 - boardRect.left;
-                const endY = potRect.top + potRect.height / 2 - boardRect.top;
-
-                gsap.fromTo(floatCoin,
-                    { left: startX, top: startY, scale: 1.35, opacity: 1, xPercent: -50, yPercent: -50 },
-                    {
-                        left: endX,
-                        top: endY,
-                        scale: 0.75,
-                        opacity: 0,
-                        duration: 0.68,
-                        ease: "power2.in",
-                        delay: 0.30 + delaySec,
-                        onComplete: () => {
-                            floatCoin.remove();
-                            potPill.classList.add('pot-punch');
-                            setTimeout(() => potPill.classList.remove('pot-punch'), 300);
-                            this.updateTrickHUD();
-                        }
-                    }
-                );
-            }
+            const from = source.getBoundingClientRect();
+            const to = div.getBoundingClientRect();
+            const origin = pIndex === mySeat ? this.playOrigin : null;
+            const useCard = origin && performance.now() - origin.time < 2000 &&
+                origin.card?.rank === card.rank && origin.card?.suit === card.suit;
+            const dx = (useCard ? origin.x : from.left + from.width / 2) - to.left - to.width / 2;
+            const dy = (useCard ? origin.y : from.top + from.height / 2) - to.top - to.height / 2;
+            const pace = window.GAME_SPEED_MULTIPLIER || 1;
+            div.animate([
+                {translate:`${dx}px ${dy}px`, rotate:`${dx > 0 ? 9 : -9}deg`, scale:useCard ? '1' : '.6', opacity:.6},
+                {translate:`${dx * .35}px ${dy * .35 - 15}px`, rotate:'1deg', scale:'1.08', opacity:1, offset:.55},
+                {translate:'0 0', rotate:'0deg', scale:'1', opacity:1}
+            ], {duration:340 * pace, delay:delaySec * 1000 * pace, easing:'cubic-bezier(.19,.65,.3,1)', fill:'backwards'});
         }
         playSound('play');
         this.updateTrickHUD();
@@ -1476,7 +1254,7 @@ export class UIController {
             let play = trickCards[indexToRender];
             if (play && play.card) {
                 const vp = getVisualPosition(play.player);
-                this.renderPlayedCard(play.card, play.player, staggerCount * 0.30);
+                this.renderPlayedCard(play.card, play.player, staggerCount * 0.085);
                 const lastChild = table.lastElementChild;
                 if (lastChild) {
                     lastChild.dataset.trickKey = `${play.player}_${play.card.rank}_${play.card.suit}_vp${vp}`;
@@ -1510,110 +1288,31 @@ export class UIController {
 
         let suit = this.engine.trumpSuit || '♥';
         let isRed = (suit === '♥' || suit === '♦');
-        let suitColor = isRed ? '#ef4444' : '#38bdf8';
+        let suitColor = isRed ? '#bd2139' : '#162942';
 
         let oldBid = this.engine.currentBid;
         // Rule: Contract cannot drop below 16
         let newBid = isBiddingTeam ? Math.max(16, oldBid - 4) : Math.min(28, oldBid + 4);
         let diff = Math.abs(newBid - oldBid);
 
-        let deltaText = '';
-        if (isBiddingTeam) {
-            if (diff > 0) {
-                deltaText = (currentLang === 'hi') 
-                    ? `🎯 लक्ष्य घटाया: ${oldBid} ➔ ${newBid} (-${diff} अंक)`
-                    : `🎯 Target Reduced: ${oldBid} ➔ ${newBid} (-${diff} pts)`;
-            } else {
-                deltaText = (currentLang === 'hi')
-                    ? `🎯 न्यूनतम सीमा: लक्ष्य 16 अंक पर बरकरार`
-                    : `🎯 Minimum Ceiling: Target remains 16 pts`;
-            }
-        } else {
-            deltaText = (currentLang === 'hi')
-                ? `🛡️ डिफेंडर बोनस! लक्ष्य बढ़ा: ${oldBid} ➔ ${newBid} (+${diff} अंक)`
-                : `🛡️ Defense Bonus! Target Raised: ${oldBid} ➔ ${newBid} (+${diff} pts)`;
-        }
-
-        let titleText = (currentLang === 'hi') ? '👑 रॉयल K-Q जोड़ी घोषित!' : '👑 ROYAL K-Q PAIR DECLARED!';
-        let subText = (currentLang === 'hi') 
-            ? `${pName} ने हुकुम (${suit}) की राजा-रानी जोड़ी घोषित की!` 
-            : `${pName} declared King & Queen of Trumps (${suit})!`;
-
+        const hi = currentLang === 'hi';
+        const changed = diff ? `${oldBid} → ${newBid}` : String(oldBid);
         splash.innerHTML = `
-            <div style="font-size:2.4rem; filter:drop-shadow(0 0 12px rgba(229,193,88,0.8)); margin-bottom:2px;">👑</div>
-            <div style="font-family:'Cinzel',serif; font-size:clamp(1.1rem, 2.4vh, 1.35rem); font-weight:900; color:var(--gold-bright); letter-spacing:1px; text-shadow:0 0 16px var(--gold-glow); margin-bottom:4px;">
-                ${titleText}
+            <small>${hi ? 'राजा और रानी' : 'Royal pair'}</small>
+            <strong>${pName}</strong>
+            <div class="pair-cards">
+                <div style="color:${suitColor}">K${suit}</div>
+                <div style="color:${suitColor}">Q${suit}</div>
             </div>
-            <div style="font-size:clamp(0.74rem, 1.6vh, 0.85rem); color:#cbd5e1; font-weight:700; margin-bottom:12px;">
-                ${subText}
-            </div>
-
-            <!-- Two Cards: King and Queen of Trumps side-by-side -->
-            <div style="display:flex; justify-content:center; gap:14px; margin-bottom:14px;">
-                <div class="pair-card-preview ${isRed ? 'red' : 'black'}">
-                    <div style="font-size:0.75rem; font-weight:900; line-height:1;">K<br>${suit}</div>
-                    <div style="font-size:1.7rem; line-height:1; color:${suitColor};">👑</div>
-                    <div style="font-size:0.75rem; font-weight:900; line-height:1; transform:rotate(180deg);">K<br>${suit}</div>
-                </div>
-                <div class="pair-card-preview ${isRed ? 'red' : 'black'}">
-                    <div style="font-size:0.75rem; font-weight:900; line-height:1;">Q<br>${suit}</div>
-                    <div style="font-size:1.7rem; line-height:1; color:${suitColor};">👸</div>
-                    <div style="font-size:0.75rem; font-weight:900; line-height:1; transform:rotate(180deg);">Q<br>${suit}</div>
-                </div>
-            </div>
-
-            <div style="display:inline-block; padding:6px 16px; border-radius:20px; font-weight:800; font-size:clamp(0.76rem, 1.6vh, 0.88rem); background:rgba(229,193,88,0.18); border:1.5px solid var(--gold-primary); color:var(--gold-bright); box-shadow:0 0 16px rgba(229,193,88,0.3);">
-                ${deltaText}
-            </div>
-        `;
-
+            <div>${hi ? 'लक्ष्य' : 'Target'} · ${changed}</div>`;
         splash.style.display = 'flex';
         playSound('pair');
-
-        if (typeof showGameToast === 'function') {
-            showGameToast(`👑 ${pName} declared Royal K-Q Pair! (${deltaText})`, 3400);
-        }
-
-        if (window.confetti) {
-            confetti({
-                particleCount: 50,
-                spread: 70,
-                origin: { y: 0.5 },
-                colors: ['#e5c158', '#f59e0b', '#ffffff', '#38bdf8']
-            });
-        }
-
-        if (window.gsap) {
-            gsap.killTweensOf(splash);
-            gsap.fromTo(splash,
-                { scale: 0.3, opacity: 0, xPercent: -50, yPercent: -50 },
-                { scale: 1, opacity: 1, xPercent: -50, yPercent: -50, duration: 0.38, ease: "back.out(1.5)" }
-            );
-
-            let holdDuration = Math.round(2200 * speedMult);
-            this._pairTimer = setTimeout(() => {
-                this._pairTimer = null;
-                if (pairToken !== this._pairAnimSeq) return;
-                gsap.to(splash, {
-                    scale: 0.85,
-                    opacity: 0,
-                    duration: 0.32,
-                    ease: "power2.in",
-                    onComplete: () => {
-                        if (pairToken !== this._pairAnimSeq) return;
-                        splash.style.display = 'none';
-                        if (typeof onComplete === 'function') onComplete();
-                    }
-                });
-            }, holdDuration);
-        } else {
-            this._pairTimer = setTimeout(() => {
-                this._pairTimer = null;
-                if (pairToken !== this._pairAnimSeq) return;
-                splash.style.display = 'none';
-                if (typeof onComplete === 'function') onComplete();
-            }, Math.round(2200 * speedMult));
-        }
+        this._pairTimer = setTimeout(() => {
+            if (pairToken !== this._pairAnimSeq) return;
+            this._pairTimer = null;
+            splash.style.display = 'none';
+            onComplete?.();
+        }, reduceMotion() ? 900 : Math.max(1000, 1600 * speedMult));
     }
 
     playTrumpRevealAnimation(suit) {
@@ -1645,271 +1344,56 @@ export class UIController {
     }
 
     animateTrickWinnerAndResolve(winnerIndex) {
-        if (!this.engine.trickCards || this.engine.trickCards.length < 4) {
-            this.animatingTrick = false;
-            let totalRemaining = this.engine.players.reduce((sum, p) => sum + (p ? p.length : 0), 0);
-            this.engine.phase = (totalRemaining === 0 && (this.engine.roundTricks || []).length >= 8) ? 'ROUND_OVER' : 'PLAYING';
-            this.gameLoop();
-            return;
-        }
         this.clearActiveTrickAnimation();
         this.animatingTrick = true;
-        const animToken = this._trickAnimSeq;
-        let speedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
-
-        // Watchdog Safety: Guarantees table cards NEVER stay frozen
-        this._trickAnimationWatchdog = setTimeout(() => {
-            if (this.animatingTrick && animToken === this._trickAnimSeq) {
-                console.warn("Watchdog: Trick animation exceeded timeout, forcing resolution!");
-                this.clearActiveTrickAnimation();
-                const tEl = document.getElementById('center-table');
-                if (tEl) tEl.innerHTML = '';
-                this.clearTrickWinnerHalo();
-                if (this.engine.trickCards && this.engine.trickCards.length === 4) {
-                    this.engine.resolveTrick();
-                    this.updateRecentTrickDock();
-                    if (typeof flashTrickHUD === 'function') flashTrickHUD();
-                }
-                if (isHost) this.broadcastGameState();
-                this.animatingTrick = false;
-                this.applyPendingMasterState();
-                this.gameLoop();
-            }
-        }, Math.max(3000, Math.round(7500 * speedMult)));
-
+        const token = this._trickAnimSeq;
         const table = document.getElementById('center-table');
-        if (!table) {
-            if (isHost) this.engine.resolveTrick();
-            this.animatingTrick = false;
-            this.gameLoop();
-            return;
-        }
-
-        try {
-            const cards = table.querySelectorAll('.trick-card');
-            let speedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
-            let visualPos = getVisualPosition(winnerIndex);
-            let isTeam1Winner = (winnerIndex === 0 || winnerIndex === 2);
-            let glowColor = isTeam1Winner ? 'rgba(56, 189, 248, 0.95)' : 'rgba(251, 113, 133, 0.95)';
-
-            // Beat 2: Winner Highlight & Point Pop
-            let winCardPlay = this.engine._getCurrentTrickWinner();
-            let winningCardEl = null;
-            if (winCardPlay) {
-                let winnerCardPos = getVisualPosition(winCardPlay.player);
-                winningCardEl = table.querySelector(`.trick-card.pos-${winnerCardPos}`);
-            }
-            if (!winningCardEl && winCardPlay && winCardPlay.card) {
-                cards.forEach(cEl => {
-                    let r = cEl.querySelector('.card-corner span');
-                    let s = cEl.querySelector('.card-corner .corner-suit');
-                    if (r && s && r.textContent.trim() === winCardPlay.card.rank && s.textContent.trim() === winCardPlay.card.suit) {
-                        winningCardEl = cEl;
-                    }
-                });
-            }
-            if (!winningCardEl && cards.length > 0) winningCardEl = cards[cards.length - 1];
-
-            if (winningCardEl && window.gsap) {
-                winningCardEl.style.zIndex = '80';
-                gsap.to(winningCardEl, {
-                    scale: 1.08,
-                    filter: `drop-shadow(0 0 14px ${glowColor})`,
-                    duration: 0.35,
-                    ease: "back.out(1.5)"
-                });
-            }
-            playSound('trick');
-
-            const positions = ['bottom', 'right', 'top', 'left'];
-            const winnerSeatEl = document.getElementById(`player-${positions[visualPos]}`);
-            const badgeEl = winnerSeatEl ? winnerSeatEl.querySelector('.player-badge') : null;
-            const isBadgeVisible = badgeEl && badgeEl.offsetWidth > 0 && badgeEl.offsetHeight > 0;
-            const isLocalWinner = (typeof mySeat !== 'undefined' && winnerIndex === mySeat) || (visualPos === 0);
-            const winnerBadge = isLocalWinner
-                ? (document.getElementById('player-bottom') || winnerSeatEl)
-                : (isBadgeVisible ? badgeEl : winnerSeatEl);
-
-            let trickPts = Number(this.engine._countPointsInTrick()) || 0;
-            if (trickPts > 0 && winnerBadge) {
-                const floatBadge = document.createElement('div');
-                floatBadge.innerText = `+${trickPts} pts`;
-                let topOffset = (visualPos === 0) ? '-24px' : '-16px';
-                floatBadge.style.cssText = `
-                    position: absolute; top: ${topOffset}; left: 50%;
-                    transform: translateX(-50%);
-                    font-size: 0.76rem; font-weight: 800; font-family: 'Cinzel', serif;
-                    color: ${isTeam1Winner ? '#38bdf8' : '#fb7185'};
-                    background: rgba(4, 18, 12, 0.95);
-                    border: 1.5px solid ${isTeam1Winner ? 'var(--team1-blue)' : 'var(--team2-coral)'};
-                    border-radius: 12px; padding: 2px 8px;
-                    box-shadow: 0 0 16px ${glowColor};
-                    pointer-events: none; z-index: 100; white-space: nowrap;
-                `;
-                winnerBadge.appendChild(floatBadge);
-                if (window.gsap) {
-                    gsap.fromTo(floatBadge,
-                        { y: 0, opacity: 1, scale: 0.8 },
-                        { y: -28, opacity: 0, scale: 1.15, duration: 0.85, ease: "power2.out", onComplete: () => floatBadge.remove() }
-                    );
-                } else {
-                    setTimeout(() => floatBadge.remove(), 800);
-                }
-            }
-
-            let beat2Duration = Math.round(900 * speedMult);
-
-            this.trickBeat2Timer = setTimeout(() => {
-                this.trickBeat2Timer = null;
-                if (animToken !== this._trickAnimSeq) return;
-                try {
-                    // Beat 3: Gather & Sweep
-                    playSound('rustle');
-
-                    if (window.gsap && cards.length > 0) {
-                        const tl = gsap.timeline({
-                            onComplete: () => {
-                                if (animToken !== this._trickAnimSeq) return;
-                                clearTimeout(this._trickAnimationWatchdog);
-                                this._trickAnimationWatchdog = null;
-                                this.activeTrickTimeline = null;
-                                table.innerHTML = '';
-                                this.clearTrickWinnerHalo();
-                                if (this.engine.trickCards && this.engine.trickCards.length === 4) {
-                                    this.engine.resolveTrick();
-                                    this.updateRecentTrickDock();
-                                    if (typeof flashTrickHUD === 'function') flashTrickHUD();
-                                }
-                                if (isHost) {
-                                    this.broadcastGameState();
-                                }
-
-                                // Breathing gap before next trick with host multiplayer headroom
-                                let extraNetBuffer = (gameMode === 'multi' && isHost) ? 350 : 0;
-                                let breathingGap = Math.round((650 + extraNetBuffer) * speedMult);
-                                this.trickBreathingTimer = setTimeout(() => {
-                                    this.trickBreathingTimer = null;
-                                    if (animToken !== this._trickAnimSeq) return;
-                                    this.animatingTrick = false;
-                                    this.applyPendingMasterState();
-                                    this.gameLoop();
-                                }, breathingGap);
-                            }
-                        });
-                        this.activeTrickTimeline = tl;
-
-                        // Stack cards together in center
-                        tl.to(cards, {
-                            xPercent: -50,
-                            yPercent: -50,
-                            x: 0,
-                            y: 0,
-                            rotation: (i) => (i - 1.5) * 4,
-                            scale: 1.04,
-                            filter: `drop-shadow(0 0 10px ${glowColor})`,
-                            duration: 0.36,
-                            ease: "power2.out"
-                        });
-
-                        let destX = 0, destY = 0;
-                        let targetEl = isLocalWinner
-                            ? (document.getElementById('player-bottom') || winnerSeatEl)
-                            : (winnerBadge || winnerSeatEl);
-                        let hasValidRect = false;
-                        if (targetEl && table) {
-                            const tableRect = table.getBoundingClientRect();
-                            const bRect = targetEl.getBoundingClientRect();
-                            if (bRect.width > 0 || bRect.height > 0) {
-                                destX = (bRect.left + bRect.width / 2) - (tableRect.left + tableRect.width / 2);
-                                destY = (bRect.top + bRect.height / 2) - (tableRect.top + tableRect.height / 2);
-                                hasValidRect = true;
-                            }
-                        }
-                        if (!hasValidRect) {
-                            if (isLocalWinner) destY = Math.round(window.innerHeight * 0.42 || 280);
-                            else if (visualPos === 1) destX = 260;
-                            else if (visualPos === 2) destY = -260;
-                            else if (visualPos === 3) destX = -260;
-                        }
-
-                        // Sweep stack into winner's seat
-                        tl.to(cards, {
-                            xPercent: -50,
-                            yPercent: -50,
-                            x: destX,
-                            y: destY,
-                            scale: 0.16,
-                            opacity: 0,
-                            rotation: "+=45",
-                            duration: 0.62,
-                            ease: "power3.in",
-                            stagger: 0.04
-                        });
-
-                        // Tactile bounce on winner badge
-                        tl.add(() => {
-                            if (targetEl && window.gsap) {
-                                gsap.fromTo(targetEl,
-                                    { scale: 1.25 },
-                                    { scale: 1, duration: 0.40, ease: "back.out(2)" }
-                                );
-                            }
-                        });
-                    } else {
-                        if (animToken !== this._trickAnimSeq) return;
-                        clearTimeout(this._trickAnimationWatchdog);
-                        this._trickAnimationWatchdog = null;
-                        table.innerHTML = '';
-                        this.clearTrickWinnerHalo();
-                        if (this.engine.trickCards && this.engine.trickCards.length === 4) {
-                            this.engine.resolveTrick();
-                            this.updateRecentTrickDock();
-                            if (typeof flashTrickHUD === 'function') flashTrickHUD();
-                        }
-                        if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner();
-                        if (isHost) {
-                            this.broadcastGameState();
-                        }
-                        let extraNetBuffer = (gameMode === 'multi' && isHost) ? 350 : 0;
-                        this.trickBreathingTimer = setTimeout(() => {
-                            this.trickBreathingTimer = null;
-                            if (animToken !== this._trickAnimSeq) return;
-                            this.animatingTrick = false;
-                            this.applyPendingMasterState();
-                            this.gameLoop();
-                        }, Math.round((650 + extraNetBuffer) * speedMult));
-                    }
-                } catch (innerErr) {
-                    console.error("Trick sweep animation error:", innerErr);
-                    this.clearActiveTrickAnimation();
-                    table.innerHTML = '';
-                    this.clearTrickWinnerHalo();
-                    if (this.engine.trickCards && this.engine.trickCards.length === 4) {
-                        this.engine.resolveTrick();
-                        this.updateRecentTrickDock();
-                        if (typeof flashTrickHUD === 'function') flashTrickHUD();
-                    }
-                    if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner();
-                    if (isHost) this.broadcastGameState();
-                    this.animatingTrick = false;
-                    this.applyPendingMasterState();
-                    this.gameLoop();
-                }
-            }, beat2Duration);
-        } catch (outerErr) {
-            console.error("animateTrickWinnerAndResolve error:", outerErr);
+        const cards = [...table.querySelectorAll('.trick-card')];
+        const pos = getVisualPosition(winnerIndex);
+        const winning = table.querySelector('.pos-' + pos);
+        const seat = document.getElementById(['player-bottom','player-right','player-top','player-left'][pos]);
+        const speed = window.GAME_SPEED_MULTIPLIER || 1;
+        const motion = !reduceMotion() && table.animate && !document.hidden;
+        const finish = () => {
+            if (token !== this._trickAnimSeq) return;
             this.clearActiveTrickAnimation();
-            const table = document.getElementById('center-table');
-            if (table) table.innerHTML = '';
+            table.replaceChildren();
             this.clearTrickWinnerHalo();
-            if (this.engine.trickCards && this.engine.trickCards.length === 4) {
-                this.engine.resolveTrick();
-            }
-            if (isHost) this.broadcastGameState();
             this.animatingTrick = false;
-            this.applyPendingMasterState();
-            this.gameLoop();
+            if (isHost) {
+                if (this.engine.trickCards.length === 4) this.engine.resolveTrick();
+                this.gameLoop();
+            } else {
+                // A slower host may still be sweeping. Never score a trick twice
+                // by replaying its last heartbeat while waiting for the next turn.
+                this.applyPendingMasterState();
+                if (this.engine.phase !== 'TRICK_OVER') this.gameLoop();
+                else sendNetMessage({type:'REQUEST_STATE'});
+            }
+        };
+        if (winning) {
+            winning.style.zIndex = '80';
+            winning.classList.add('trick-won');
         }
+        const pill = document.getElementById('trick-winner-pill');
+        if (pill) pill.textContent = this.playerNames[winnerIndex] + '  +' + this.engine._countPointsInTrick();
+        this.trickBeat2Timer = setTimeout(() => {
+            if (token !== this._trickAnimSeq) return;
+            if (!motion || !cards.length) return finish();
+            playSound('rustle');
+            const center = table.getBoundingClientRect();
+            const dest = seat.getBoundingClientRect();
+            const dx = dest.left + dest.width / 2 - center.left - center.width / 2;
+            const dy = dest.top + dest.height / 2 - center.top - center.height / 2;
+            // A timer also resolves if the document stops advancing animation frames.
+            this._trickAnimationWatchdog = setTimeout(finish, 950 * speed);
+            this.sweepAnimations = cards.map((card, i) => card.animate([
+                {transform:card.style.transform, opacity:1},
+                {transform:`translate(-50%,-50%) rotate(${(i-1.5)*4}deg)`, offset:.38, opacity:1, easing:'ease-in'},
+                {transform:`translate(-50%,-50%) translate(${dx}px,${dy}px) scale(.25) rotate(18deg)`, opacity:0}
+            ], {duration:540 * speed, delay:26 * i * speed, easing:'ease-in-out', fill:'forwards'}));
+            Promise.allSettled(this.sweepAnimations.map(a => a.finished)).then(finish);
+        }, (motion ? 540 : 380) * speed);
     }
 
     executeTrickWinnerSequence(winnerIndex) {
@@ -1941,23 +1425,21 @@ export class UIController {
             return;
         }
 
-        if (this.turnTimerSeat === turnPlayer && this.turnCountdownTimer) {
+        if (!autoPlaySeats[turnPlayer] && this.turnTimerSeat === turnPlayer && this.turnCountdownTimer &&
+            this.timerPhase === this.engine.phase && (isHost || this.timerDeadline === this.engine.turnDeadline)) {
             return; // Timer already active for this turn
         }
 
         // If seat has been taken over by AI Auto-Sub (due to 2 consecutive timeouts), play after short realistic delay
         if (autoPlaySeats[turnPlayer]) {
+            if (this._afkAutoTimer && this._afkAutoSeat === turnPlayer) return;
             this.stopTurnTimer();
             if (isHost || gameMode === 'ai') {
-                if (this._afkAutoTimer && this._afkAutoSeat === turnPlayer) {
-                    return; // AFK auto-sub move already scheduled for this turn
-                }
-                clearTimeout(this._afkAutoTimer);
                 this._afkAutoSeat = turnPlayer;
                 this._afkAutoTimer = setTimeout(() => {
                     this._afkAutoTimer = null;
                     this._afkAutoSeat = -1;
-                    if (this.engine.currentTurn === turnPlayer && !this.animatingTrick) {
+                    if (this.engine.currentTurn === turnPlayer && autoPlaySeats[turnPlayer] && !this.animatingTrick) {
                         this.executeAFKTimeoutMove(turnPlayer);
                     }
                 }, 800);
@@ -1980,6 +1462,7 @@ export class UIController {
     startTurnTimer(seat, durationMs) {
         this.stopTurnTimer();
         this.turnTimerSeat = seat;
+        this.timerPhase = this.engine.phase;
         const deadline = (this.engine.turnDeadline && !isHost)
             ? this.engine.turnDeadline
             : Date.now() + durationMs;
@@ -1988,6 +1471,7 @@ export class UIController {
             this.engine.turnDurationMs = durationMs;
         }
 
+        this.timerDeadline = deadline;
         let lastWholeSec = Math.ceil(durationMs / 1000);
         const circumference = 100; // 2 * Math.PI * 15.9155
 
@@ -2210,6 +1694,9 @@ export class UIController {
         this.renderStaticBoard();
         this.syncTable();
         
+        const interactive = ['BIDDING', 'SET_TRUMP', 'PLAYING'].includes(this.engine.phase);
+        if (interactive) this.manageTurnCountdown(this.engine.currentTurn, humanSeats.includes(this.engine.currentTurn));
+        else this.stopTurnTimer();
         if (isHost) this.broadcastGameState();
 
         // 1. TRICK OVER: High-priority immediate handling before any moves
@@ -2219,8 +1706,7 @@ export class UIController {
             if (winningPlay && this.engine.trickCards && this.engine.trickCards.length === 4) {
                 this.animatingTrick = true;
                 let speedMult = window.GAME_SPEED_MULTIPLIER || 1.0;
-                let extraNetBuffer = (gameMode === 'multi' && isHost) ? 350 : 0;
-                let freezeDuration = Math.round((1150 + extraNetBuffer) * speedMult);
+                const freezeDuration = Math.round((reduceMotion() ? 480 : 820) * speedMult);
                 if (this.trickTimer) clearTimeout(this.trickTimer);
                 this.trickTimer = setTimeout(() => {
                     this.trickTimer = null;
@@ -2285,7 +1771,7 @@ export class UIController {
                     this.applyPendingMasterState();
                 }
                 this.renderStaticBoard();
-                if (window.gsap) {
+                if (window.gsap && !reduceMotion()) {
                     gsap.fromTo('.my-cards-row .card',
                         { opacity: 0.7 },
                         { opacity: 1, stagger: 0.02, duration: 0.22, ease: "power2.out", clearProps: "opacity" }
@@ -2297,7 +1783,7 @@ export class UIController {
         }
 
         let isAITurn = !humanSeats.includes(this.engine.currentTurn);
-        this.manageTurnCountdown(this.engine.currentTurn, !isAITurn);
+
         
         // Safety timeout for remote human players during bidding: auto-pass after 32s to prevent match freezes
         if (isHost && gameMode === 'multi' && !isAITurn && this.engine.phase === 'BIDDING') {
@@ -2665,6 +2151,7 @@ export class UIController {
             const min = Math.max(16, this.engine.currentBid + 1);
             const toggle = document.getElementById('bid-range');
             const renderRange = high => {
+                toggle.dataset.high = String(high);
                 const from = high ? min + 8 : min;
                 const through = high ? 28 : Math.min(min + 7, 28);
                 opts.replaceChildren();
@@ -2681,7 +2168,10 @@ export class UIController {
                 toggle.textContent = high ? `‹ ${min}–${min + 7}` : min + 8 === 28 ? '28 ›' : `${min + 8}–28 ›`;
                 toggle.onclick = () => renderRange(!high);
             };
-            renderRange(false);
+            const turn = [this.engine.roundId, this.engine.currentBid, mySeat].join('-');
+            const keepHigh = bidModal.style.display === 'block' && toggle.dataset.turn === turn && toggle.dataset.high === 'true';
+            toggle.dataset.turn = turn;
+            renderRange(keepHigh);
             bidModal.scrollTop = 0;
         }
         uiLocked = false;
@@ -2799,6 +2289,7 @@ export class UIController {
         const endModalEl = document.getElementById('end-modal');
         if (!endModalEl) return;
         this._lastEndedRoundId = this.engine.roundId || 1;
+        document.getElementById('waiting-next').hidden = isHost;
         endModalEl.style.display = 'block'; 
         if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner(); 
         let bidTeam = (this.engine.highestBidder === 0 || this.engine.highestBidder === 2) ? 1 : 2;
@@ -2830,6 +2321,11 @@ export class UIController {
         <div>${bidTeam === 1 ? ns : ew} · ${isHi ? 'लक्ष्य' : 'Target'} ${contract} · ${change} ${isHi ? 'गेम अंक' : 'game pts'}</div>
         <div class="contract-meter" style="--earned:${pts * 100 / 28}%;--goal:${contract * 100 / 28}%"></div>`;
 
+        if (!isHost && !isSpectator && this._recordedRound !== this.engine.roundId) {
+            this._recordedRound = this.engine.roundId;
+            recordMatchInCareer(isUserWinner, bidTeam === userTeam, made, contract,
+                userTeam === 1 ? this.engine.t1TrickPts : this.engine.t2TrickPts, window.currentDifficulty);
+        }
         if (isUserWinner) {
             if (typeof triggerVictoryConfetti === 'function') triggerVictoryConfetti();
             else if (typeof window !== 'undefined' && typeof window.triggerVictoryConfetti === 'function') window.triggerVictoryConfetti();
@@ -3117,6 +2613,7 @@ if (typeof document !== 'undefined') {
                 ui.applyPendingMasterState();
             }
             ui.renderStaticBoard();
+            if (isHost && gameMode === 'multi') ui.gameLoop();
         }
         // Tab hidden / window minimized: cleanly finish running trick & reveal animations so GSAP ticker pause does not desync timers
         if (typeof ui !== 'undefined' && ui && ui.animatingReveal) {
@@ -3129,13 +2626,13 @@ if (typeof document !== 'undefined') {
             const table = document.getElementById('center-table');
             if (table) table.innerHTML = '';
             ui.clearTrickWinnerHalo();
-            if (ui.engine && ui.engine.trickCards && ui.engine.trickCards.length === 4) {
+            if (isHost && ui.engine && ui.engine.trickCards && ui.engine.trickCards.length === 4) {
                 ui.engine.resolveTrick();
                 ui.updateRecentTrickDock();
                 if (typeof flashTrickHUD === 'function') flashTrickHUD();
             }
             ui.animatingTrick = false;
-            if (typeof isHost !== 'undefined' && isHost) ui.broadcastGameState();
+            if (isHost) ui.gameLoop();
             else ui.applyPendingMasterState();
         }
     } else {

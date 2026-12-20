@@ -50,11 +50,6 @@ button:focus-visible, input:focus-visible {outline:3px solid #83e8cf;outline-off
     width: min(100%,54vh,500px);aspect-ratio:1.38;margin:0 auto 24px;position:relative;
     container-type:inline-size;isolation:isolate;
 }
-.royal-fan::before,.royal-fan::after {
-    content:"";position:absolute;inset:-11% 5% -10%;border:1px solid #dfc37c4a;border-radius:50%;
-    mask-image:linear-gradient(black,transparent 94%);pointer-events:none;z-index:-1;
-}
-.royal-fan::after {inset:-8% 7% -7%;border:1px dashed #dfc37c70}
 .face {
     position:absolute;width:39%;height:76%;top:7%;left:30.5%;border-radius:3cqw;
     color:#11282a;background:linear-gradient(135deg,#fffdf2,#eee3c9);
@@ -67,23 +62,6 @@ button:focus-visible, input:focus-visible {outline:3px solid #83e8cf;outline-off
 .face b:last-child {inset:auto 3cqw 2.8cqw auto;transform:rotate(180deg)}
 .face i {position:absolute;inset:18% 0;font:12cqw/.96 Georgia,serif}
 .face svg {width:79%;position:absolute;top:15%;left:10.5%}
-.jack {--tilt:-28deg;left:24%;top:11%}
-.jack i {background:repeating-linear-gradient(45deg,#122f30 0 1.4cqw,#cb9c50 1.5cqw 1.9cqw);inset:29% 12% 12%;border:1cqw double #ead39c;color:#fff1c2;padding-top:7cqw}
-.nine {--tilt:-5deg;color:#b22436;top:1%}
-.ace {--tilt:19deg;left:37%;top:8%}
-.chip-stack {position:absolute;bottom:16%;left:16%;width:24%;height:16%;filter:drop-shadow(0 2cqw 1.2cqw #021b1bc9);color:#123d3e;animation:arrive .6s .25s both}
-.red-stack {color:#a52832;left:31%;bottom:9%;transform:rotate(7deg)}
-.chip-stack i {
-    position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(#ffe7b3 0deg 11deg,currentColor 11deg 36deg);
-    box-shadow:0 .4cqw #eebc6d,0 1.8cqw currentColor,0 2cqw #2b1915,0 2.4cqw .4cqw #0009;
-    border:.3cqw solid #ecce86;
-}
-.chip-stack i:nth-child(2){translate:2% -24%}
-.chip-stack i:nth-child(3){translate:-2% -47%}
-.chip-stack i:nth-child(4){translate:4% -70%}
-.chip-stack i::before {content:"";position:absolute;inset:10%;border-radius:50%;background:currentColor;border:.7cqw double #f5d796}
-.chip-stack i::after {content:"♠";color:#f5d796;position:absolute;inset:0;font:12cqw/.9 Georgia,serif;transform:scaleY(.54)}
-@keyframes spread {from{transform:translateY(12%) rotate(0);opacity:0}}
 @keyframes arrive {from{translate:0 14px;opacity:0}}
 .club-panel,.modal,.log-modal-box,#settings-modal>div {
     background:linear-gradient(145deg,#103831,#072421 65%,#061f1c) !important;border:1px solid #dbba7866;

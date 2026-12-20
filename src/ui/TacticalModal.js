@@ -206,7 +206,8 @@ function showGameToast(msg, durationMs) {
     if (!container) return;
     var toast = document.createElement('div');
     toast.className = 'game-toast';
-    toast.innerHTML = String(msg);
+    toast.textContent = String(msg);
+    if (container.childElementCount >= 2) container.firstElementChild.remove();
     container.appendChild(toast);
     var raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame : function(cb) { return setTimeout(cb, 16); };
     raf(function() {

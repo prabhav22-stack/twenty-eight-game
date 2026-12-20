@@ -20,6 +20,99 @@ let pendingPartnerRequestTarget = -1;
 let incomingPartnerRequestFromSeat = -1;
 let pendingPartnerRequests = {}; // host-side map: toSeat -> fromSeat
 let reconnectTimer = null;
+let handshakeTimer = null;
+let retries = 0;
+let lastSnapshot = '';
+let assigned = false;
+
+function resetConnection() {
+    clearReconnectTimer();
+    clearTimeout(handshakeTimer);
+    lastSnapshot = '';
+    assigned = false;
+    const previous = peer;
+    peer = hostConn = null;
+    try { previous?.destroy(); } catch {}
+}
+
+export function disconnectRoom() {
+    const wasHosting = isHost;
+    clearInterval(stateHeartbeatTimer);
+    stateHeartbeatTimer = null;
+    if (currentRoom && wasHosting) broadcastNetMessage({type:'RESET_LOBBY'});
+    // A failed join or a spectator tab does not own the saved seat.
+    if (currentRoom && assigned && isValidPlayerSeat(mySeat)) clearActiveSeatSession(currentRoom);
+    resetConnection();
+    currentRoom = '';
+    window._pendingTakeover = null;
+    gameMode = 'ai';
+    viewMode = 'FULL';
+    mySeat = hostSeat = 0;
+    isHost = true;
+    clientConns = {};
+    humanSeats = [0];
+    playerCustomNames = [...COMPASS_FULL];
+    seatSessionTokens.fill(null);
+    seatPlayerIds.fill(null);
+    autoPlaySeats.fill(false);
+    consecutiveTimeouts.fill(0);
+    pendingPartnerRequests = {};
+    pendingPartnerRequestTarget = incomingPartnerRequestFromSeat = -1;
+    document.getElementById('connection-notice').hidden = true;
+    document.getElementById('reconnect-banner').style.display = 'none';
+}
+
+function connectionPanel(message, action, label) {
+    const inMatch = document.getElementById('start-screen').style.display === 'none';
+    const box = document.getElementById(inMatch ? 'connection-notice' : 'lobby-status');
+    box.hidden = false;
+    box.replaceChildren(document.createTextNode(message));
+    function addButton(text, callback) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'room-action';
+        button.textContent = text;
+        button.onclick = callback;
+        box.append(button);
+    }
+    if (action) addButton(label, action);
+    if (!inMatch) addButton(currentLang === 'hi' ? 'वापस' : 'Back to menu', window.backToMainMenu);
+    else if (action) addButton(currentLang === 'hi' ? 'बाहर' : 'Leave', window.exitToMainMenu);
+}
+
+function connectionReady() {
+    clearTimeout(handshakeTimer);
+    clearReconnectTimer();
+    assigned = true;
+    if (window.ui) ui.lastStateUpdateTime = Date.now();
+    retries = 0;
+    document.getElementById('connection-notice').hidden = true;
+}
+
+function waitForSeat(currentPeer, hosting) {
+    clearTimeout(handshakeTimer);
+    handshakeTimer = setTimeout(() => {
+        if (peer === currentPeer && !assigned) connectionFailed(currentPeer, hosting);
+    }, 14000);
+}
+
+function connectionFailed(currentPeer, hosting, missing = false) {
+    if (currentPeer !== peer) return;
+    const recovering = assigned || retries > 0;
+    resetConnection();
+    const hi = currentLang === 'hi';
+    const retry = hosting ? becomeRoomHost : connectAsClient;
+    if (recovering && retries < 3 && !hosting) {
+        retries++;
+        connectionPanel((hi ? 'फिर जुड़ रहे हैं' : 'Reconnecting') + ' · ' + currentRoom + ' (' + retries + '/3)');
+        reconnectTimer = setTimeout(retry, 900 * 2 ** (retries - 1));
+        return;
+    }
+    const message = missing
+        ? (hi ? 'होस्ट नहीं मिला। कोड जाँचें।' : 'Host unavailable. Check the room code or ask the host to reconnect.')
+        : (hi ? 'कनेक्शन नहीं बना। इंटरनेट जाँचें।' : 'Could not connect. Check your internet connection.');
+    connectionPanel(message, () => { retries = 0; retry(); }, hi ? 'फिर प्रयास करें' : 'Try again');
+}
 const VALID_SUITS = ['♥', '♦', '♣', '♠'];
 
 function escapeHtml(str) {
@@ -134,6 +227,9 @@ function renderLobbyRoster() {
         return `<section class="room-team"><h3>${title}</h3><ul>${slot(i)}${slot(i+2)}</ul></section>`;
     }
 
+    const pending = document.getElementById('partner-pending-notice');
+    if (!humanSeats.includes(pendingPartnerRequestTarget)) pendingPartnerRequestTarget = -1;
+    if (!humanSeats.includes(incomingPartnerRequestFromSeat)) closeIncomingPartnerModalIfAny(incomingPartnerRequestFromSeat);
     lobbyStatus.innerHTML = `
         <div class="lobby-roster-card">
             <header class="room-head">
@@ -143,10 +239,16 @@ function renderLobbyRoster() {
             ${team(0)}${team(1)}
             ${watching ? `<p>${hi ? 'दर्शक मोड' : 'Spectator mode'}</p>` : ''}
             ${humanSeats.length < 4 ? `<p>${hi ? 'खाली सीटों पर AI खेलेगा।' : 'AI fills open seats when the match starts.'}</p>` : ''}
+            ${!isHost ? `<p>${hi ? 'होस्ट खेल शुरू करेगा।' : 'Waiting for the host to start…'}</p>
+                <div class="guest-actions"><button class="room-action" onclick="openShareModal()">${hi ? 'आमंत्रित करें' : 'Invite friends'}</button>
+                <button class="room-action" onclick="backToMainMenu()">${hi ? 'बाहर' : 'Leave room'}</button></div>` : ''}
             ${canSwap ? `<button type="button" class="partner-change-btn" onclick="openPartnerChangeModal()">${hi ? 'साथी बदलें' : 'Change partner'}</button>` : ''}
             <div id="partner-pending-notice" style="display:none;" class="partner-pending-banner"></div>
         </div>
     `;
+    if (pending && pendingPartnerRequestTarget !== -1) {
+        document.getElementById('partner-pending-notice').replaceWith(pending);
+    }
 }
 
 function openPartnerChangeModal() {
@@ -177,13 +279,13 @@ function openPartnerChangeModal() {
     }
 
     list.innerHTML = swapOptions.map(opt => `
-        <div class="partner-candidate-btn" onclick="sendPartnerRequest(${opt.seat})">
+        <button type="button" class="partner-candidate-btn" onclick="sendPartnerRequest(${opt.seat})">
             <div style="text-align:left;">
                 <div style="font-weight:800; color:#fff; font-size:0.85rem;">👤 ${escapeHtml(opt.name)}</div>
                 <div style="font-size:0.7rem; color:#94a3b8;">🧭 ${escapeHtml(opt.dir)} ${opt.isHost ? '• 👑 Host' : ''}</div>
             </div>
             <div style="font-size:0.72rem; color:var(--gold-bright); font-weight:800;">Request 🤝</div>
-        </div>
+        </button>
     `).join('');
 
     modal.style.display = 'flex';
@@ -532,54 +634,21 @@ function updateTopCompassBar() {
         }
     }
 
-    if (typeof gameMode !== 'undefined' && gameMode === 'multi' && seatIdx !== 99 && typeof currentRoom !== 'undefined' && currentRoom) {
+    if (gameMode === 'multi' && assigned && isValidPlayerSeat(seatIdx) && currentRoom) {
         saveActiveSeatSession(currentRoom, seatIdx);
     }
 
+    const multi = gameMode === 'multi';
+    if (shareBtn) shareBtn.style.display = multi ? 'inline-flex' : 'none';
     if (roleEl) {
-        if (typeof gameMode !== 'undefined' && gameMode !== 'multi') {
-            if (shareBtn) shareBtn.style.display = 'none';
-            let isMobile = (typeof window !== 'undefined' && window.innerWidth <= 600);
-            let seatText = isMobile ? `${dirShort} (T${teamNum})` : `${dirName} • Team ${teamNum}`;
-            roleEl.innerHTML = `<span>🧭</span> <span style="font-weight:800;">${escapeHtml(selfName)}</span> &bull; <span>${escapeHtml(seatText)}</span>`;
-        } else {
-            if (shareBtn) shareBtn.style.display = 'inline-flex';
-            if (seatIdx === 99) {
-                roleEl.innerHTML = `<span>📺</span> <span>${(typeof currentLang !== 'undefined' && currentLang === 'hi') ? 'मुख्य टेबल' : 'SPECTATOR'}</span>`;
-            } else {
-                let isMobile = (typeof window !== 'undefined' && window.innerWidth <= 600);
-                let seatText = isMobile ? `${dirShort} (T${teamNum})` : `${dirName} • Team ${teamNum}`;
-                roleEl.innerHTML = `<span>🧭</span> <span style="font-weight:800;">${escapeHtml(selfName)}</span> &bull; <span>${escapeHtml(seatText)}</span>`;
-            }
-        }
+        const watching = seatIdx === 99;
+        const label = watching ? (currentLang === 'hi' ? 'दर्शक' : 'Watching') : selfName;
+        roleEl.innerHTML = `<b>${watching ? '♠' : dirShort}</b><span>${escapeHtml(label)}</span>`;
+        roleEl.title = watching ? label : `${label} · ${dirName} · Team ${teamNum}`;
     }
-
     if (rosterEl) {
-        rosterEl.style.display = 'flex';
-        let hSeats = (typeof humanSeats !== 'undefined') ? humanSeats : [0];
-        let pNames = (typeof playerCustomNames !== 'undefined') ? playerCustomNames : compassList;
-        for (let i = 0; i < 4; i++) {
-            const seatEl = document.getElementById(`c-seat-${i}`);
-            if (!seatEl) continue;
-            let isHuman = hSeats.includes(i);
-            let seatFull = compassList[i] || 'SOUTH';
-            let seatDirName = (typeof currentLang !== 'undefined' && currentLang === 'hi') ? (t.dirs && t.dirs[seatFull] ? t.dirs[seatFull] : seatFull) : seatFull;
-            let customName = pNames[i];
-            let isDefaultName = !customName || compassList.includes(customName);
-            let botLabel = (typeof currentLang !== 'undefined' && currentLang === 'hi') ? 'बॉट' : 'Bot';
-            let youLabel = (typeof currentLang !== 'undefined' && currentLang === 'hi') ? 'आप' : 'YOU';
-            let name = isDefaultName ? seatDirName : customName;
-            let shortDir = compassShortList[i] || 'S';
-            let label = `${shortDir}: ${isHuman ? ('👤' + (i === seatIdx && seatIdx !== 99 ? youLabel : name)) : ('🤖' + botLabel)}`;
-            seatEl.innerText = label;
-
-            seatEl.className = 'c-seat';
-            if (i === seatIdx && seatIdx !== 99) seatEl.classList.add('me');
-            else if (isHuman) seatEl.classList.add('human');
-            if (typeof game !== 'undefined' && game && game.phase && game.phase !== 'ROUND_OVER' && game.currentTurn === i) {
-                seatEl.classList.add('turn');
-            }
-        }
+        rosterEl.textContent = multi ? `${currentRoom}  ·  ${humanSeats.length} / 4` : 'Twenty-Eight';
+        rosterEl.classList.toggle('online', multi);
     }
 }
 
@@ -591,9 +660,8 @@ function resetServerLobby() {
 }
 
 function sendNetMessage(msgObj) {
-    const payload = JSON.stringify(msgObj);
     if (!isHost && hostConn) {
-        try { hostConn.send(payload); } catch(e) {}
+        if (!safeSend(hostConn, msgObj) && peer) connectionFailed(peer, false);
     } else if (isHost) {
         handleIncomingNetworkMessage(null, msgObj);
     }
@@ -613,17 +681,25 @@ function broadcastNetMessage(msgObj) {
 
 function joinNetworkGame(selectedMode, forceRole = null) {
     const roomInput = document.getElementById('room-code-input');
-    if (forceRole === 'CLIENT' && !roomInput.value.trim()) {
-        roomInput.setCustomValidity(currentLang === 'hi' ? 'कमरे का कोड डालें' : 'Enter a room code');
+    const hi = currentLang === 'hi';
+    const error = document.getElementById('join-error');
+    error.hidden = true;
+    if (forceRole === 'CLIENT' && !/^[a-z0-9]{1,8}$/i.test(roomInput.value.trim())) {
+        roomInput.setCustomValidity(hi ? 'रूम कोड डालें' : 'Enter a room code using letters and numbers.');
         roomInput.reportValidity();
         roomInput.oninput = () => roomInput.setCustomValidity('');
         return;
     }
-    if (typeof Peer === 'undefined') {
-        alert(currentLang === 'hi' ? 'ऑनलाइन खेल के लिए इंटरनेट से जुड़ें।' : 'Multiplayer is unavailable. Check your connection and reload.');
+    if (typeof Peer === 'undefined' || navigator.onLine === false) {
+        error.textContent = hi ? 'ऑनलाइन खेलने के लिए इंटरनेट से जुड़ें और पेज फिर खोलें।' : 'Multiplayer needs a connection. Check your internet and reload, or play against AI.';
+        error.hidden = false;
+        error.scrollIntoView({block:'nearest'});
         return;
     }
-    gameMode = 'multi'; viewMode = (typeof window !== 'undefined' && window.viewMode === 'BOARD') ? 'BOARD' : 'FULL';
+    retries = 0;
+    gameMode = 'multi';
+    const watch = selectedMode === 'BOARD' || document.getElementById('watch-room').checked;
+    viewMode = forceRole !== 'HOST' && watch && !window._pendingTakeover ? 'BOARD' : 'FULL';
 
     const nameEl = document.getElementById('player-name-input');
     const roomEl = document.getElementById('room-code-input');
@@ -633,7 +709,7 @@ function joinNetworkGame(selectedMode, forceRole = null) {
 
     myNickname = sanitizeDisplayName(nameEl ? nameEl.value : '', "Player" + Math.floor(Math.random()*90+10));
     let roomIn = roomEl ? roomEl.value.trim().toUpperCase() : '';
-    if (!roomIn) {
+    if (!roomIn || forceRole === 'HOST') {
         roomIn = generateRandomRoom();
         if (roomEl) roomEl.value = roomIn;
     }
@@ -644,7 +720,7 @@ function joinNetworkGame(selectedMode, forceRole = null) {
         lobbyStatus.style.display = 'block';
         lobbyStatus.innerHTML = `Connecting to Royal Room <b style="color:var(--gold-bright)">${escapeHtml(currentRoom)}</b>...`;
     }
-    if (compassBar) compassBar.style.display = 'flex';
+    if (compassBar) compassBar.style.display = 'none';
 
     if (forceRole === 'HOST') {
         becomeRoomHost();
@@ -706,17 +782,9 @@ function connectAsClient() {
     if (!currentRoom) return;
     const hostPeerId = `royal28-room-${currentRoom}-host`;
     const myClientPeerId = `royal28-room-${currentRoom}-c-${myClientId}`;
-    const lobbyStatus = document.getElementById('lobby-status');
-    if (lobbyStatus) {
-        lobbyStatus.innerHTML = `Connecting to Host in Room <b style="color:var(--gold-bright)">${escapeHtml(currentRoom)}</b>...`;
-    }
-
-    if (peer) {
-        const oldPeer = peer;
-        peer = null;
-        hostConn = null;
-        try { oldPeer.destroy(); } catch(e) {}
-    }
+    resetConnection();
+    isHost = false;
+    connectionPanel((currentLang === 'hi' ? 'जुड़ रहे हैं' : retries ? 'Reconnecting' : 'Joining room') + ' · ' + currentRoom + '…');
 
     const currentPeer = new Peer(myClientPeerId, {
         debug: 1,
@@ -728,16 +796,17 @@ function connectAsClient() {
         }
     });
     peer = currentPeer;
+    waitForSeat(currentPeer, false);
 
     currentPeer.on('open', (id) => {
-        if (peer !== currentPeer) return;
+        if (peer !== currentPeer || hostConn) return;
         const currentConn = currentPeer.connect(hostPeerId, { reliable: true });
         hostConn = currentConn;
 
         currentConn.on('open', () => {
             if (peer !== currentPeer || hostConn !== currentConn) return;
             isHost = false;
-            if (lobbyStatus) lobbyStatus.innerText = 'Connected to Host! Requesting seat...';
+            connectionPanel(currentLang === 'hi' ? 'सीट ले रहे हैं…' : 'Requesting a seat…');
             if (viewMode === 'BOARD') {
                 safeSend(currentConn, { type: 'JOIN_BOARD', name: myNickname, clientId: myClientId });
             } else {
@@ -748,10 +817,12 @@ function connectAsClient() {
                         name: myNickname,
                         clientId: myClientId,
                         token: takeover.token,
+                        replacementToken: getOrCreateSessionToken(currentRoom).token,
+                        playerId: getOrCreatePlayerId(),
                         takeoverSeat: takeover.seat,
                         isHandover: true
                     });
-                    window._pendingTakeover = null;
+
                 } else {
                     let sess = getOrCreateSessionToken(currentRoom);
                     safeSend(currentConn, {
@@ -773,50 +844,22 @@ function connectAsClient() {
             } catch(e) {}
         });
 
-        currentConn.on('close', () => {
-            if (peer !== currentPeer || hostConn !== currentConn) return;
-            console.warn("Connection to host closed, attempting auto-reconnect...");
-            if (typeof game !== 'undefined' && game && game.phase && game.phase !== 'LOBBY') {
-                if (typeof showGameToast === 'function') {
-                    showGameToast("⚠️ Reconnecting to Host...", 3000);
-                }
-                clearReconnectTimer();
-                reconnectTimer = setTimeout(() => {
-                    reconnectTimer = null;
-                    if (gameMode === 'multi' && !isHost && currentRoom) {
-                        connectAsClient();
-                    }
-                }, 1000);
-            } else {
-                const startScreen = document.getElementById('start-screen');
-                if (startScreen) startScreen.style.display = 'flex';
-                if (lobbyStatus) {
-                    lobbyStatus.style.display = 'block';
-                    lobbyStatus.innerHTML = `⚠️ Connection to Host lost.<br><button class="menu-btn primary-gold" onclick="location.reload()" style="margin-top:8px; justify-content:center;">🔄 Reconnect</button>`;
-                }
-            }
-        });
+        const lost = () => connectionFailed(currentPeer, false);
+        currentConn.on('close', lost);
+        currentConn.on('error', lost);
     });
 
-    currentPeer.on('error', (err) => {
-        if (peer !== currentPeer) return;
-        if (lobbyStatus) {
-            lobbyStatus.innerHTML = `Room <b>${escapeHtml(currentRoom)}</b> Host is not online.<br><button class="menu-btn primary-gold" style="margin-top:10px; justify-content:center;" onclick="becomeRoomHost()">👑 Click Here to Host Room ${escapeHtml(currentRoom)}</button>`;
-        }
+    currentPeer.on('error', err => {
+        if (peer !== currentPeer || (assigned && hostConn?.open && !currentPeer.destroyed)) return;
+        connectionFailed(currentPeer, false, err.type === 'peer-unavailable');
     });
 }
 
 function becomeRoomHost() {
-    clearReconnectTimer();
+    resetConnection();
+    connectionPanel((currentLang === 'hi' ? 'रूम बन रहा है' : 'Creating room') + ' · ' + currentRoom + '…');
     if (!currentRoom) return;
     const hostPeerId = `royal28-room-${currentRoom}-host`;
-    if (peer) {
-        const oldPeer = peer;
-        peer = null;
-        hostConn = null;
-        try { oldPeer.destroy(); } catch(e) {}
-    }
-
     const currentPeer = new Peer(hostPeerId, {
         debug: 1,
         config: {
@@ -827,20 +870,27 @@ function becomeRoomHost() {
         }
     });
     peer = currentPeer;
-
-    currentPeer.on('open', (id) => {
+    waitForSeat(currentPeer, true);
+    currentPeer.on('open', () => {
         if (peer !== currentPeer) return;
-        setupHostRole();
+        if (!assigned) setupHostRole();
+        else connectionReady();
     });
-
-    currentPeer.on('error', (err) => {
-        if (peer !== currentPeer) return;
-        // If Host ID was just claimed by someone else, join as client
-        connectAsClient();
+    currentPeer.on('disconnected', () => {
+        if (peer !== currentPeer || !assigned || currentPeer.destroyed) return;
+        const status = document.getElementById('connection-notice');
+        status.textContent = 'Restoring room invites…';
+        status.hidden = false;
+        try { currentPeer.reconnect(); } catch {}
+    });
+    currentPeer.on('error', () => {
+        // Losing signaling must never demote a live host or discard its table.
+        if (peer === currentPeer && !assigned) connectionFailed(currentPeer, true);
     });
 }
 
 function setupHostRole() {
+    connectionReady();
     isHost = true;
     mySeat = (viewMode === 'BOARD') ? 99 : 0;
     hostSeat = mySeat;
@@ -877,6 +927,7 @@ function setupHostRole() {
         clientConns[conn.peer] = conn;
 
         conn.on('data', (raw) => {
+            if (peer !== activePeer || clientConns[conn.peer] !== conn) return;
             try {
                 let data = (typeof raw === 'string') ? JSON.parse(raw) : raw;
                 handleHostProcessMessage(conn, data);
@@ -884,9 +935,9 @@ function setupHostRole() {
         });
 
         conn.on('close', () => {
-            if (clientConns[conn.peer] === conn) {
-                delete clientConns[conn.peer];
-            }
+            if (peer !== activePeer) return;
+            if (clientConns[conn.peer] !== conn) return;
+            delete clientConns[conn.peer];
             const seat = conn.seat;
             if (isValidPlayerSeat(seat)) {
                 // Ignore stale close events if another live connection already owns this seat
@@ -925,7 +976,7 @@ function setupHostRole() {
                             if (isHost && game && game.currentTurn === seat && autoPlaySeats[seat] && typeof ui !== 'undefined' && ui && !ui.animatingTrick) {
                                 ui.executeAFKTimeoutMove(seat);
                             }
-                        }, 800);
+                        }, 3500);
                     }
                 }
             }
@@ -936,6 +987,7 @@ function setupHostRole() {
 function handleHostProcessMessage(conn, data) {
     if (!data || typeof data !== 'object' || typeof data.type !== 'string') return;
     if (data.type === 'JOIN_PLAYER') {
+        if (!conn || conn.seat !== undefined) return;
         let seat = -1;
         let isReconnect = false;
         let isTakeover = !!data.isHandover;
@@ -952,6 +1004,19 @@ function handleHostProcessMessage(conn, data) {
                 autoPlaySeats[seat] = false;
                 consecutiveTimeouts[seat] = 0;
 
+                if (isHost && seat === mySeat) {
+                    mySeat = hostSeat = 99;
+                    viewMode = 'BOARD';
+                    document.getElementById('handover-modal').style.display = 'none';
+                    ui.updatePlayerNames();
+                    ui.gameLoop();
+                    connectionPanel('Seat transferred. Keep this tab open to host the match.');
+                    setTimeout(() => { document.getElementById('connection-notice').hidden = true; }, 5000);
+                }
+                seatPlayerIds[seat] = null;
+                if (typeof data.replacementToken === 'string' && data.replacementToken.length > 0 && data.replacementToken.length <= 128) {
+                    data.token = data.replacementToken;
+                }
                 // Notify previous connection if still open
                 for (let cId in clientConns) {
                     let c = clientConns[cId];
@@ -967,6 +1032,11 @@ function handleHostProcessMessage(conn, data) {
                     showGameToast(`📲 ${playerCustomNames[seat]} took over seat ${COMPASS_FULL[seat]}!`, 4000);
                 }
             }
+        }
+
+        if (isTakeover && seat === -1) {
+            safeSend(conn, {type:'HANDOVER_EXPIRED'});
+            return;
         }
 
         // 2. Check for reconnecting player with matching token or playerId
@@ -1044,7 +1114,8 @@ function handleHostProcessMessage(conn, data) {
                     autoPlay: !!autoPlaySeats[seat]
                 });
                 if (typeof ui !== 'undefined' && ui) {
-                    ui.renderLog(`🔄 ${playerCustomNames[seat]} reconnected to seat ${COMPASS_FULL[seat]}!`);
+                    ui.updatePlayerNames();
+                    ui.renderLog(`🔄 ${playerCustomNames[seat]} ${isReconnect ? 'reconnected to' : 'joined'} seat ${COMPASS_FULL[seat]}!`);
                 }
             }
         } else {
@@ -1117,6 +1188,7 @@ function handleHostProcessMessage(conn, data) {
         }
     }
     else if (data.type === 'JOIN_BOARD') {
+        if (!conn || conn.seat !== undefined) return;
         conn.seat = 99;
         conn.clientId = data.clientId;
         safeSend(conn, { type: 'ASSIGN_BOARD', playerNames: playerCustomNames, humanSeats: humanSeats, hostSeat: hostSeat });
@@ -1148,6 +1220,8 @@ function handleIncomingNetworkMessage(sourceConn, data) {
     if (!data || typeof data !== 'object' || typeof data.type !== 'string') return;
     if (data.type === 'ASSIGN_SEAT' && (!isHost || !sourceConn)) {
         if (!isValidPlayerSeat(data.seat)) return;
+        connectionReady();
+        window._pendingTakeover = null;
         mySeat = data.seat;
         if (sourceConn) isHost = false;
         if (data.hostSeat !== undefined) hostSeat = data.hostSeat;
@@ -1163,28 +1237,30 @@ function handleIncomingNetworkMessage(sourceConn, data) {
         }
     }
     else if (data.type === 'ASSIGN_BOARD' && (!isHost || !sourceConn)) {
+        connectionReady();
         mySeat = 99; isHost = false;
         if (data.hostSeat !== undefined) hostSeat = data.hostSeat;
         if (Array.isArray(data.humanSeats)) humanSeats = data.humanSeats.slice();
         if (Array.isArray(data.playerNames)) playerCustomNames = data.playerNames.slice(0, 4);
         updateTopCompassBar();
-        const lobbyStatus = document.getElementById('lobby-status');
-        if (lobbyStatus) {
-            lobbyStatus.innerHTML = `📺 <b>CENTER TABLE ACTIVE</b><br>Bottom: SOUTH | Right: EAST | Top: NORTH | Left: WEST`;
-        }
+        renderLobbyRoster();
     }
-    else if (data.type === 'FULL_LOBBY' && (!isHost || !sourceConn)) {
-        const lobbyStatus = document.getElementById('lobby-status');
-        if (lobbyStatus) {
-            lobbyStatus.innerText = `All 4 seats (S/E/N/W) are full! Spectating or ask Host to reset.`;
-        }
+    else if (data.type === 'FULL_LOBBY' && !isHost) {
+        clearTimeout(handshakeTimer);
+        const hi = currentLang === 'hi';
+        connectionPanel(hi ? 'सभी सीटें भर गई हैं।' : 'All four seats are taken.', () => {
+            viewMode = 'BOARD';
+            connectAsClient();
+        }, hi ? 'खेल देखें' : 'Watch match');
     }
     else if (data.type === 'SYNC_LOBBY' && (!isHost || !sourceConn)) {
+        if (!assigned && sourceConn) return;
         if (Array.isArray(data.humanSeats)) humanSeats = data.humanSeats.slice();
         if (data.hostSeat !== undefined) hostSeat = data.hostSeat;
         if (Array.isArray(data.playerNames)) playerCustomNames = data.playerNames.slice(0, 4);
         updateTopCompassBar();
         renderLobbyRoster();
+        if (game?.phase && game.phase !== 'LOBBY') ui?.updatePlayerNames();
     }
     else if (data.type === 'SPEED_SYNC' && (!isHost || !sourceConn)) {
         if (isValidSpeedMultiplier(data.speedMultiplier)) {
@@ -1210,6 +1286,11 @@ function handleIncomingNetworkMessage(sourceConn, data) {
             showPartnerRejectedModal(data.responderName, data.responderSeat);
         }
     }
+    else if (data.type === 'HANDOVER_EXPIRED' && !isHost) {
+        clearTimeout(handshakeTimer);
+        window._pendingTakeover = null;
+        connectionPanel('That handover link has expired. Ask for a new link.');
+    }
     else if (data.type === 'HANDOVER_COMPLETE' && (!isHost || !sourceConn)) {
         const statusMsg = document.getElementById('handover-status-msg');
         if (statusMsg) {
@@ -1219,7 +1300,13 @@ function handleIncomingNetworkMessage(sourceConn, data) {
         if (typeof showGameToast === 'function') {
             showGameToast(`✅ Handed over seat to ${data.newPlayerName}!`, 5000);
         }
-        mySeat = 99; // Transition to spectator
+        clearActiveSeatSession(currentRoom);
+        mySeat = 99;
+        viewMode = 'BOARD';
+        lastSnapshot = '';
+        ui.updatePlayerNames();
+        ui.renderStaticBoard();
+        sendNetMessage({type:'REQUEST_STATE'});
         updateTopCompassBar();
     }
     else if (data.type === 'SEAT_TAKEOVER' && (!isHost || !sourceConn)) {
@@ -1232,6 +1319,8 @@ function handleIncomingNetworkMessage(sourceConn, data) {
         }
     }
     else if (data.type === 'START_GAME' && (!isHost || !sourceConn)) {
+        if (!assigned && sourceConn) return;
+        ui.lastStateUpdateTime = Date.now();
         closePartnerChangeModal();
         closeIncomingPartnerModalIfAny();
         closePartnerRejectedModal();
@@ -1271,10 +1360,14 @@ function handleIncomingNetworkMessage(sourceConn, data) {
     }
     else if (data.type === 'STATE_UPDATE') {
         if (!isHost && (data.target === mySeat || data.target === 'ALL' || mySeat === 99)) {
+            if (!assigned && sourceConn) return;
             if (data.state && typeof data.state === 'object' && typeof data.state.phase === 'string') {
                 if (typeof game === 'undefined' || !game || typeof ui === 'undefined' || !ui) return;
                 try {
                     ui.lastStateUpdateTime = Date.now();
+                    // A heartbeat should not rebuild a hand mid-drag or reset an open bid range.
+                    const snapshot = JSON.stringify(data.state);
+                    if (snapshot === lastSnapshot && !uiLocked && data.state.phase === game.phase) return;
                     // Round Regression Guard: Ignore stale packets from an earlier round
                     if (data.state.roundId !== undefined && game.roundId !== undefined && data.state.roundId < game.roundId) {
                         return;
@@ -1320,9 +1413,9 @@ function handleIncomingNetworkMessage(sourceConn, data) {
                     }
                     ui.pendingMasterState = null;
                     game.syncFromMasterState(data.state);
-                    ui.renderStaticBoard();
-                    ui.syncTable();
+                    ui.updatePlayerNames();
                     ui.gameLoop();
+                    lastSnapshot = snapshot;
                 } catch (netSyncErr) {
                     console.warn("Failed to sync state from master:", netSyncErr);
                 }
@@ -1341,6 +1434,7 @@ function handleIncomingNetworkMessage(sourceConn, data) {
         }
     }
     else if (data.type === 'RESET_LOBBY' && !isHost) {
+        clearActiveSeatSession(currentRoom);
         location.reload();
     }
     else if (isHost) {
@@ -1433,7 +1527,9 @@ if (typeof window !== 'undefined') setInterval(() => {
             ui._animStartTime = null;
         }
 
-        if (hasNoCards || isStalled) {
+        if (assigned && lastAge > 10000 && peer && !document.hidden) {
+            connectionFailed(peer, false);
+        } else if (isStalled && assigned && hostConn?.open) {
             sendNetMessage({ type: 'REQUEST_STATE', seat: mySeat });
         }
     }
@@ -1443,7 +1539,10 @@ if (typeof window !== 'undefined') setInterval(() => {
 function handleDeviceWakeup() {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 
-    // 1. Force unfreeze any stuck animations from sleep
+    // Host and solo animations carry the callbacks that advance the game.
+    if (gameMode !== 'multi' || isHost || !assigned || game.phase === 'LOBBY') return;
+    lastSnapshot = '';
+    // Clients can discard local animation and request the authoritative state.
     if (typeof ui !== 'undefined' && ui) {
         ui.clearActiveTrickAnimation();
         ui.clearActiveDealAnimation();
@@ -1465,23 +1564,8 @@ function handleDeviceWakeup() {
         }
     }
 
-    // 2. Client reconnection and sync
-    if (typeof gameMode !== 'undefined' && gameMode === 'multi' && !isHost) {
-        if (!currentRoom) return;
-        let isConnActive = hostConn && hostConn.open;
-        if (!isConnActive) {
-            console.log("Device woke up with dead connection, auto-reconnecting to host...");
-            connectAsClient();
-        } else {
-            console.log("Device woke up, requesting fresh state from host...");
-            sendNetMessage({ type: 'REQUEST_STATE', seat: mySeat });
-        }
-    } else if (typeof gameMode !== 'undefined' && gameMode === 'multi' && isHost) {
-        if (typeof ui !== 'undefined' && ui && typeof game !== 'undefined' && game && game.phase && game.phase !== 'LOBBY') {
-            ui.broadcastGameState();
-            ui.gameLoop();
-        }
-    }
+    if (!hostConn?.open) connectAsClient();
+    else sendNetMessage({ type:'REQUEST_STATE' });
 }
 
 if (typeof document !== 'undefined') {

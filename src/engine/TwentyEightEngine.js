@@ -1685,6 +1685,14 @@ export class TwentyEightEngine {
         this.t1GamePts = state.t1GamePts || 0; this.t2GamePts = state.t2GamePts || 0;
         this.currentBid = state.currentBid || 15; this.currentTurn = state.currentTurn !== undefined ? state.currentTurn : 0;
 
+        if (Array.isArray(state.roundTricks)) {
+            this.roundTricks = state.roundTricks;
+            this.playedCardsHistory = [
+                ...state.roundTricks.flatMap(trick => trick.plays),
+                ...(state.trickCards || [])
+            ].map(play => play.card);
+        }
+
         // Align localTricksCount with master to prevent ghost tricks across rounds
         let localTricksCount = (this.roundTricks || []).length;
         let masterTricksCount = state.roundTricksCount !== undefined ? state.roundTricksCount : localTricksCount;

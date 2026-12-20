@@ -10,7 +10,7 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
-SIZES = [(320, 568), (390, 844), (844, 390), (1024, 640), (1536, 730)]
+SIZES = [(320, 568), (390, 844), (667, 375), (844, 390), (1024, 640), (1536, 730)]
 
 
 def check_spacing(page, selector):
@@ -40,6 +40,10 @@ def check_table(page):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("https://**", lambda route: route.abort())
     page.goto(f"http://127.0.0.1:{server.server_port}/")
+    page.locator("#btn-host-title").click()
+    assert page.locator("#join-error").is_visible()
+    assert page.locator(".solo").is_enabled()
+    page.reload()
     # Render a local room without starting a signaling connection.
     page.evaluate("""async () => {
         const {renderLobbyRoster} = await import('/src/net/network.js');
@@ -132,6 +136,32 @@ def check_table(page):
     page.locator('#resume-seat').click()
     assert page.evaluate("!autoPlaySeats[mySeat]")
     assert not page.locator('#afk-resume-banner').is_visible()
+    # Stage four public plays and a turn prompt together. Neither the
+    # prompt nor the trick summary should obscure any table card.
+    page.evaluate("""() => {
+        ui.stopTurnTimer();
+        game.trickCards = [0,1,2,3].map((player, i) => ({
+            player, card:{suit:'♠', rank:['7','J','9','10'][i], value:1, power:i}
+        }));
+        game.leadSuit = '♠';
+        ui.renderStaticBoard();
+        ui.syncTable();
+    }""")
+    page.wait_for_timeout(750)
+    for w, h in SIZES + [(568,320),(375,667),(1280,720),(1366,768)]:
+        page.set_viewport_size({"width":w,"height":h})
+        page.wait_for_timeout(260)
+        collisions = page.evaluate("""() => {
+            const overlap = (a,b) => a.right>b.left && a.left<b.right && a.bottom>b.top && a.top<b.bottom;
+            const cards = [...document.querySelectorAll('.trick-card')].map(c => c.getBoundingClientRect());
+            return [...document.querySelectorAll('#bottom-action-row,#trick-meta-cluster,.my-cards-row .card')]
+                .filter(el => {
+                    const r = el.getBoundingClientRect();
+                    return r.width && (cards.some(c => overlap(c, r)) || r.bottom>innerHeight+1);
+                }).map(el => el.id || el.className);
+        }""")
+        assert not collisions, (w,h,collisions)
+    page.set_viewport_size({"width":390,"height":844})
     for name in ("settings", "stats", "log"):
         page.locator(f"#{name}-icon-btn").click()
         page.locator(f"#{name}-modal .log-modal-close").first.click()
@@ -148,7 +178,7 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(channel="chrome")
         try:
             check_table(browser.new_page(service_workers="block"))
-            print("Table UI passed at all five viewport sizes.")
+            print("Table UI and overlap checks passed.")
         finally:
             browser.close()
             server.shutdown()

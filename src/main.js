@@ -25,6 +25,7 @@ import {
     closeHandoverModal,
     copyHandoverLink,
     leaveSeatToAI,
+    parseUrlParams,
     checkUrlTakeover,
     cancelTakeoverPrompt,
     openShareModal,
@@ -180,7 +181,26 @@ function refreshLucideIcons() {
 
 function toggleLogModal() {
     const m = document.getElementById('log-modal');
-    if (m) m.style.display = (m.style.display === 'flex' ? 'none' : 'flex');
+    if (!m) return;
+    m.style.display = m.style.display === 'flex' ? 'none' : 'flex';
+    if (m.style.display !== 'flex') return;
+    const review = document.getElementById('trick-review');
+    const trick = game.roundTricks.at(-1);
+    review.hidden = !trick;
+    if (!trick) return;
+    const heading = document.createElement('strong');
+    heading.textContent = (currentLang === 'hi' ? 'पिछली चाल' : 'Last trick') + ' · ' +
+        ui.playerNames[trick.winningPlayer] + ' +' + trick.points;
+    review.replaceChildren(heading);
+    for (const {card, player} of trick.plays) {
+        const play = document.createElement('div');
+        play.classList.toggle('winner', player === trick.winningPlayer);
+        const face = document.createElement('b');
+        if ('♥♦'.includes(card.suit)) face.className = 'red';
+        face.textContent = card.rank + card.suit;
+        play.append(face, COMPASS_SHORT[player]);
+        review.append(play);
+    }
 }
 
 let deferredPWAInstallPrompt = null;
@@ -242,6 +262,9 @@ window.closeShareModal = closeShareModal;
 window.copyInviteLink = copyInviteLink;
 window.openHandoverModal = openHandoverModal;
 window.closeHandoverModal = closeHandoverModal;
+window.openPartnerChangeModal = openPartnerChangeModal;
+window.sendPartnerRequest = sendPartnerRequest;
+window.cancelPartnerRequest = cancelPartnerRequest;
 window.closePartnerChangeModal = closePartnerChangeModal;
 window.closePartnerRejectedModal = closePartnerRejectedModal;
 window.showGameToast = showGameToast;
@@ -308,14 +331,36 @@ function initApp() {
     name.onchange = () => {
         try { localStorage.setItem('28_display_name', name.value.trim()); } catch {}
     };
-    name.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) startSinglePlayer(); };
+    const room = document.getElementById('room-code-input');
+    name.onkeydown = e => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        if (document.getElementById('btn-join-toggle').getAttribute('aria-expanded') !== 'true') startSinglePlayer();
+        else if (room.value) joinNetworkGame('FULL', 'CLIENT');
+        else room.focus();
+    };
+    room.addEventListener('paste', e => {
+        // Accept the link friends receive as well as the short code.
+        const text = e.clipboardData?.getData('text')?.trim();
+        if (!text) return;
+        let code = text;
+        try { code = new URL(text).searchParams.get('room') || ''; } catch {}
+        if (!/^[a-z0-9]{1,8}$/i.test(code)) return;
+        e.preventDefault();
+        room.value = code.toUpperCase();
+        room.setCustomValidity('');
+    });
     updateOrientationUI();
     initTableSpeed();
-    checkSavedSessionOnLoad();
+    parseUrlParams();
+    const params = new URLSearchParams(location.search);
+    if (params.get('room') && !params.has('takeoverToken')) {
+        document.getElementById('watch-room').checked = viewMode === 'BOARD';
+        toggleJoinRoomInput();
+    } else if (!params.has('takeoverToken')) checkSavedSessionOnLoad();
     checkUrlTakeover();
     applyLanguage();
     const soundBtn = document.getElementById('sound-btn');
-    if (soundBtn) soundBtn.innerText = soundEnabled ? '🔊' : '🔇';
+    if (soundBtn) soundBtn.setAttribute('aria-pressed', String(soundEnabled));
     refreshLucideIcons();
     initVanillaTilt();
 }

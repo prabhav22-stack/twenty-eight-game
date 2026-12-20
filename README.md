@@ -12,7 +12,7 @@ Powered by **WebRTC DataChannels (PeerJS)**, **Vercel Serverless Python Backend*
 
 ---
 
-## Royal Casino 4.2
+## Royal Casino 4.3
 
 ![Royal Casino lobby](docs/royal-casino.png)
 
@@ -22,12 +22,18 @@ Online bot advice is optional in Settings. It sends the bot hand and game contex
 
 Use number keys 1–8 for hand positions, R to reveal and B to pass. The auction has a second range for higher bids. The lobby includes the rules in English and Hindi.
 
-Run the engine regression suite with `node --test tests/bots.test.mjs` on Node 22.12+.
+### Local checks
+
+Run these commands from the project root. The browser checks need Python, Playwright and Google Chrome.
+
+- `node --test tests/bots.test.mjs` checks the engine and bots on Node 22.12+.
+- `python tests/table_ui.py` checks table layouts, the auction, card controls and offline feedback across phone and laptop sizes.
+- `python tests/multiplayer_ui.py` runs a full round in five tabs with a seat swap, a spectator, a reconnect and a new deal. A local transport stands in for PeerJS. Live signaling and connectivity across networks need a separate check.
 
 ## ✨ Features
 
 - **🌐 Worldwide Real-Time Multiplayer:**
-  - Create or join rooms with a custom room code.
+  - Host a room with a five-character code or join by invitation.
   - Direct peer-to-peer WebRTC DataChannels: low latency, encrypted, and NAT-traversing.
   - One-click invite link copying & dynamic QR code generation for effortless mobile joining.
 - **🧠 Humanlike AI Intelligence Backend:**
@@ -113,17 +119,11 @@ The application is pre-configured with `vercel.json` and serverless Python API h
 
 ## 📱 How to Play
 
-1. **Start Single Player:**
-   - Tap **Single Player vs AI** on the home screen to instantly play offline against 3 intelligent AI bots.
-2. **Host Multiplayer:**
-   - Enter a room code and click **Create & Host Room**. You are assigned **SOUTH (Host • Team 1)**.
-   - Share the invite link or have friends scan the on-screen **QR code**.
-   - Seats are automatically assigned:
-     - Player 1 = SOUTH (Host • Team 1)
-     - Player 2 = NORTH (Partner • Team 1)
-     - Player 3 = EAST (Opponent • Team 2)
-     - Player 4 = WEST (Opponent • Team 2)
-   - Tap **Start Match** at any time. Any unoccupied seats are automatically controlled by the AI engine!
+1. **Play solo** — Choose a difficulty and tap **Play vs AI**.
+2. **Host** — Tap **Host room** and share the code, invite link or QR code. Players can request a partner change in the lobby. Tap **Start match** when ready. Bots fill open seats. Keep the host tab open for the duration of the match.
+3. **Join or watch** — Open an invite or choose **Join room** and enter the code. Choose **Join as a spectator** to watch without taking a seat. If all seats are taken, choose **Watch match**.
+4. **Review a trick** — Open the log or tap the last trick to see all four cards. In fixed compass view, your own hand stays at the bottom.
+5. **Reconnect** — If you lose the connection, let the game retry. You can also reopen the game in the same browser and use the saved seat while the host is still online.
 
 ---
 

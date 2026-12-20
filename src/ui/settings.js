@@ -4,7 +4,7 @@
  */
 import { playSound, triggerHaptic } from './AudioHaptics.js';
 import { I18N, currentLang, applyLanguage } from './i18n.js';
-import { updateTopCompassBar, broadcastNetMessage } from '../net/network.js';
+import { updateTopCompassBar, broadcastNetMessage, disconnectRoom } from '../net/network.js';
 import { showGameToast } from './TacticalModal.js';
 
 function getVisualPosition(pIndex) {
@@ -40,6 +40,12 @@ function syncSettingsModalUI() {
     if (titleEl) titleEl.innerText = isHi ? 'गेम सेटिंग्स' : 'Game Settings';
     const langBtnText = document.getElementById('settings-lang-btn-text');
     if (langBtnText) langBtnText.innerText = isHi ? '🌐 English में बदलें' : '🌐 Switch to हिन्दी';
+
+    const guest = gameMode === 'multi' && !isHost;
+    document.querySelectorAll('[id^="s-diff-"],[id^="s-spd-"]').forEach(button => {
+        button.disabled = guest;
+    });
+    document.getElementById('host-settings-note').hidden = !guest;
 
     // Difficulty
     const diffPill = document.getElementById('settings-diff-pill');
@@ -148,7 +154,7 @@ function setDifficultyUI(diff) {
     setDifficulty(safeDiff);
     syncSettingsModalUI();
     if (typeof showGameToast === 'function') {
-        showGameToast(`🤖 AI Difficulty: <b>${safeDiff.toUpperCase()}</b>`, 1800);
+        showGameToast(`🤖 AI Difficulty: ${safeDiff.toUpperCase()}`, 1800);
     }
 }
 
@@ -168,7 +174,7 @@ function setOrientationUI(mode) {
     }
     if (typeof showGameToast === 'function') {
         let label = tableOrientation === 'FIRST_PERSON' ? '1st-Person (You at Bottom)' : 'Fixed Compass';
-        showGameToast(`🧭 Table View: <b>${label}</b>`, 1800);
+        showGameToast(`🧭 Table View: ${label}`, 1800);
     }
 }
 
@@ -196,7 +202,7 @@ function setSpeedUI(speed) {
         broadcastNetMessage({ type: 'SPEED_SYNC', speedMultiplier: delayMult });
     }
     if (typeof showGameToast === 'function') {
-        showGameToast(`⚡ Pace: <b>${numSpeed}x</b>`, 1800);
+        showGameToast(`⚡ Pace: ${numSpeed}x`, 1800);
     }
 }
 
@@ -285,7 +291,7 @@ function updateScreenMetrics() {
             oppCardW = Math.round(oppCardH * 0.68);
         }
     } else if (isTablet) {
-        cardW = Math.min(Math.max(58, w * 0.09), 78);
+        cardW = Math.min(Math.max(58, w * 0.09), h * .106, 78);
         cardH = Math.round(cardW * 1.44);
         oppCardW = Math.min(Math.max(28, w * 0.05), 40);
         oppCardH = Math.round(oppCardW * 1.47);
@@ -577,6 +583,8 @@ function startSinglePlayer() {
 }
 
 function backToMainMenu() {
+    disconnectRoom();
+    document.getElementById('compass-bar').style.display = 'none';
     const startScreen = document.getElementById('start-screen');
     if (startScreen) startScreen.style.display = 'flex';
     const menuSections = document.getElementById('menu-sections');
@@ -590,8 +598,10 @@ function backToMainMenu() {
 }
 
 function exitToMainMenu() {
-    releaseScreenWakeLock();
-    if (confirm('Leave match and return to the main menu?')) {
+    const hosting = gameMode === 'multi' && isHost;
+    if (confirm(hosting ? 'End the match for everyone and leave the room?' : 'Leave match and return to the main menu?')) {
+        releaseScreenWakeLock();
+        if (hosting) broadcastNetMessage({type:'RESET_LOBBY'});
         location.reload();
     }
 }
@@ -605,6 +615,7 @@ function toggleJoinRoomInput() {
     if (isHidden) {
         const inp = document.getElementById('room-code-input');
         if (inp) inp.focus();
+        box.scrollIntoView({block:'nearest'});
     }
 }
 

@@ -53,6 +53,18 @@ function copyTextWithFallback(input, successMsg) {
     if (!input) return;
     const text = input.value || '';
     const notify = (msg) => {
+        if (input.id === 'share-link-input') {
+            const feedback = document.getElementById('share-sub');
+            clearTimeout(feedback.timer);
+            const previous = feedback.dataset.original || feedback.textContent;
+            feedback.dataset.original = previous;
+            feedback.textContent = msg;
+            feedback.timer = setTimeout(() => {
+                feedback.textContent = previous;
+                delete feedback.dataset.original;
+            }, 2400);
+            return;
+        }
         if (typeof showGameToast === 'function') {
             showGameToast(msg, 2500);
         }
@@ -161,9 +173,9 @@ function leaveSeatToAI() {
             }
         }
         closeHandoverModal();
-        const startScreen = document.getElementById('start-screen');
-        if (startScreen) startScreen.style.display = 'flex';
-        checkSavedSessionOnLoad();
+        // Keep the connection (especially the host) alive while the AI plays.
+        autoPlaySeats[mySeat] = true;
+        ui.gameLoop();
     }
 }
 
@@ -240,7 +252,6 @@ function getOrCreateSessionToken(roomCode) {
                 const serialized = JSON.stringify(data);
                 safeStorageSet(ls, key, serialized);
                 safeStorageSet(ss, key, serialized);
-                safeStorageSet(ls, 'twentyeight_last_room', cleanRoom);
                 return data;
             }
         } catch (e) {
@@ -258,7 +269,6 @@ function getOrCreateSessionToken(roomCode) {
     const serialized = JSON.stringify(data);
     safeStorageSet(ls, key, serialized);
     safeStorageSet(ss, key, serialized);
-    safeStorageSet(ls, 'twentyeight_last_room', cleanRoom);
     return data;
 }
 
@@ -270,6 +280,8 @@ function saveActiveSeatSession(roomCode, seat) {
     const ss = (typeof sessionStorage !== 'undefined') ? sessionStorage : null;
     const sess = getOrCreateSessionToken(cleanRoom);
     sess.seat = seat;
+    sess.nickname = myNickname;
+    sess.host = isHost;
     sess.lastActive = Date.now();
     const serialized = JSON.stringify(sess);
     safeStorageSet(ls, key, serialized);
@@ -306,6 +318,7 @@ function checkSavedSessionOnLoad() {
     }
     if (!data || typeof data !== 'object' || typeof data.token !== 'string' || !data.token) return;
 
+    if (data.host || !Number.isInteger(data.seat)) return;
     // Check if session is recent (< 4 hours)
     const lastActive = (typeof data.lastActive === 'number' && Number.isFinite(data.lastActive)) ? data.lastActive : 0;
     const age = Date.now() - lastActive;
@@ -333,6 +346,7 @@ function reconnectSavedSession() {
     if (banner) banner.style.display = 'none';
     const roomInput = document.getElementById('room-code-input');
     if (roomInput) roomInput.value = cleanRoom;
+    document.getElementById('watch-room').checked = false;
     joinNetworkGame('FULL', 'CLIENT');
 }
 
@@ -392,6 +406,12 @@ function openShareModal() {
     badge.innerText = cleanRoom;
     const shareUrl = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(cleanRoom)}`;
     input.value = shareUrl;
+    const share = document.getElementById('share-native');
+    share.hidden = !navigator.share;
+    share.onclick = async () => {
+        try { await navigator.share({ title: 'Twenty-Eight', text: 'Room ' + cleanRoom, url: shareUrl }); }
+        catch (err) { if (err.name !== 'AbortError') copyInviteLink(); }
+    };
 
     qrDiv.innerHTML = "";
     if (typeof window !== 'undefined' && window.QRCode) {
@@ -417,7 +437,7 @@ function closeShareModal() {
 
 function copyInviteLink() {
     const input = document.getElementById('share-link-input');
-    copyTextWithFallback(input, "📋 Invite link copied to clipboard!");
+    copyTextWithFallback(input, "Invite link copied");
 }
 
 

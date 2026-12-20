@@ -81,6 +81,16 @@ export class PeerManager {
             gamePointsWon: masterEngine.gamePointsWon,
             pairDeclared: masterEngine.pairDeclared,
             pairDeclaringTeam: masterEngine.pairDeclaringTeam,
+            // Only completed tricks are public. A rejoining player needs these
+            // to reconstruct the tracker and the last-trick view.
+            roundTricks: (masterEngine.roundTricks || []).map(t => ({
+                trickNum: t.trickNum, leader: t.leader, winningPlayer: t.winningPlayer,
+                winningTeam: t.winningTeam, points: t.points, winningCard: t.winningCard,
+                t1TotalAfter: t.t1TotalAfter, t2TotalAfter: t.t2TotalAfter,
+                plays: (t.plays || []).map(({player, card}) => ({
+                    player, card: {rank: card.rank, suit: card.suit, value: card.value, power: card.power}
+                }))
+            })),
             roundTricksCount: Array.isArray(masterEngine.roundTricks) ? masterEngine.roundTricks.length : 0,
             autoPlaySeats: safeAutoPlay,
             humanSeats: safeHumanSeats,

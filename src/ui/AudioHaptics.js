@@ -443,7 +443,7 @@ function toggleAudio() {
     } catch (e) {}
     if (typeof document !== 'undefined') {
         const btn = document.getElementById('sound-btn');
-        if (btn) btn.innerText = soundEnabled ? '🔊' : '🔇';
+        if (btn) btn.setAttribute('aria-pressed', String(soundEnabled));
     }
 }
 
