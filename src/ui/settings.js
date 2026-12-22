@@ -32,14 +32,13 @@ function closeSettingsModal() {
 }
 
 function syncSettingsModalUI() {
-    let t = I18N[currentLang] || I18N.en;
     let isHi = (currentLang === 'hi');
 
     // Title & labels
     const titleEl = document.getElementById('settings-modal-title');
-    if (titleEl) titleEl.innerText = isHi ? 'गेम सेटिंग्स' : 'Game Settings';
+    if (titleEl) titleEl.innerText = isHi ? 'गेम सेटिंग्स' : 'Game settings';
     const langBtnText = document.getElementById('settings-lang-btn-text');
-    if (langBtnText) langBtnText.innerText = isHi ? '🌐 English में बदलें' : '🌐 Switch to हिन्दी';
+    if (langBtnText) langBtnText.innerText = isHi ? 'English में बदलें' : 'Switch to हिन्दी';
 
     const guest = gameMode === 'multi' && !isHost;
     document.querySelectorAll('[id^="s-diff-"],[id^="s-spd-"]').forEach(button => {
@@ -47,76 +46,17 @@ function syncSettingsModalUI() {
     });
     document.getElementById('host-settings-note').hidden = !guest;
 
-    // Difficulty
-    const diffPill = document.getElementById('settings-diff-pill');
-    if (diffPill) {
-        let diffLabel = currentDifficulty === 'easy' ? (isHi ? 'सरल' : 'Easy') : (currentDifficulty === 'hard' ? (isHi ? 'कठिन' : 'Hard') : (isHi ? 'मध्यम' : 'Medium'));
-        diffPill.innerText = diffLabel;
-        diffPill.style.color = currentDifficulty === 'hard' ? '#f87171' : (currentDifficulty === 'easy' ? '#86efac' : '#fde047');
-    }
-    ['easy', 'medium', 'hard'].forEach(d => {
-        const btn = document.getElementById('s-diff-' + d);
-        if (btn) {
-            let active = (currentDifficulty === d);
-            btn.style.background = active ? 'rgba(229,193,88,0.2)' : 'rgba(0,0,0,0.4)';
-            btn.style.borderColor = active ? 'var(--gold-bright)' : 'rgba(255,255,255,0.1)';
-            btn.style.color = active ? 'var(--gold-bright)' : '#94a3b8';
-        }
+    const speed = {2:0.5, 1.33:0.75, 1:1, 0.65:1.5, 0.5:2, 0.35:2}[window.GAME_SPEED_MULTIPLIER] || 1;
+    const choices = {
+        diff: currentDifficulty,
+        orient: tableOrientation === 'FIRST_PERSON' ? 'first' : 'compass',
+        spd: String(speed).replace('.', ''),
+        timer: showTurnTimerSetting ? 'show' : 'hide'
+    };
+    document.querySelectorAll('#settings-modal .setting-opt-btn').forEach(button => {
+        const [, group, value] = button.id.split('-');
+        button.setAttribute('aria-pressed', String(choices[group] === value));
     });
-
-    // Orientation
-    const orientPill = document.getElementById('settings-orient-pill');
-    if (orientPill) {
-        orientPill.innerText = tableOrientation === 'FIRST_PERSON' ? (isHi ? '1st-पर्सन' : '1st-Person') : (isHi ? 'कंपास' : 'Compass');
-    }
-    const bFirst = document.getElementById('s-orient-first');
-    const bCompass = document.getElementById('s-orient-compass');
-    if (bFirst && bCompass) {
-        let isFirst = (tableOrientation === 'FIRST_PERSON');
-        bFirst.style.background = isFirst ? 'rgba(229,193,88,0.2)' : 'rgba(0,0,0,0.4)';
-        bFirst.style.borderColor = isFirst ? 'var(--gold-bright)' : 'rgba(255,255,255,0.1)';
-        bFirst.style.color = isFirst ? 'var(--gold-bright)' : '#94a3b8';
-
-        bCompass.style.background = !isFirst ? 'rgba(229,193,88,0.2)' : 'rgba(0,0,0,0.4)';
-        bCompass.style.borderColor = !isFirst ? 'var(--gold-bright)' : 'rgba(255,255,255,0.1)';
-        bCompass.style.color = !isFirst ? 'var(--gold-bright)' : '#94a3b8';
-    }
-
-    // Speed
-    const spdPill = document.getElementById('settings-speed-pill');
-    const delayToSpeed = { 2.0: 0.5, 1.33: 0.75, 1.0: 1.0, 0.65: 1.5, 0.5: 2.0, 0.35: 2.0 };
-    let curSpd = delayToSpeed[window.GAME_SPEED_MULTIPLIER] || (window.GAME_SPEED_MULTIPLIER ? Math.round((1 / window.GAME_SPEED_MULTIPLIER) * 100) / 100 : 1.0);
-    if (spdPill) spdPill.innerText = `${curSpd}x`;
-    [0.5, 0.75, 1.0, 1.5, 2.0].forEach(s => {
-        let sKey = String(s).replace('.', '');
-        if (s === 1.0) sKey = '1';
-        if (s === 2.0) sKey = '2';
-        const btn = document.getElementById('s-spd-' + sKey);
-        if (btn) {
-            let active = (Math.abs(curSpd - s) < 0.05);
-            btn.style.background = active ? 'rgba(229,193,88,0.2)' : 'rgba(0,0,0,0.4)';
-            btn.style.borderColor = active ? 'var(--gold-bright)' : 'rgba(255,255,255,0.1)';
-            btn.style.color = active ? 'var(--gold-bright)' : '#94a3b8';
-        }
-    });
-
-    // Turn Timer Visibility
-    const timerPill = document.getElementById('settings-timer-pill');
-    if (timerPill) {
-        timerPill.innerText = showTurnTimerSetting ? (isHi ? 'दिखाई दे रहा है' : 'Visible') : (isHi ? 'छिपा हुआ' : 'Hidden');
-        timerPill.style.color = showTurnTimerSetting ? '#6ee7b7' : '#94a3b8';
-    }
-    const bTimerShow = document.getElementById('s-timer-show');
-    const bTimerHide = document.getElementById('s-timer-hide');
-    if (bTimerShow && bTimerHide) {
-        bTimerShow.style.background = showTurnTimerSetting ? 'rgba(229,193,88,0.2)' : 'rgba(0,0,0,0.4)';
-        bTimerShow.style.borderColor = showTurnTimerSetting ? 'var(--gold-bright)' : 'rgba(255,255,255,0.1)';
-        bTimerShow.style.color = showTurnTimerSetting ? 'var(--gold-bright)' : '#94a3b8';
-
-        bTimerHide.style.background = !showTurnTimerSetting ? 'rgba(229,193,88,0.2)' : 'rgba(0,0,0,0.4)';
-        bTimerHide.style.borderColor = !showTurnTimerSetting ? 'var(--gold-bright)' : 'rgba(255,255,255,0.1)';
-        bTimerHide.style.color = !showTurnTimerSetting ? 'var(--gold-bright)' : '#94a3b8';
-    }
 }
 
 var showTurnTimerSetting = true;

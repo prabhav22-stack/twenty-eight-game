@@ -43,5 +43,6 @@
   <use href="#jack"/><use href="#jack" transform="rotate(180 72 109)"/>
   <path d="M2 98 142 119v-12L2 86Z" fill="url(#gold)"/>
   <path d="M2 92 142 113" stroke-width="2"/>
-  <path d="M72 129C63 119 43 109 53 97Q61 87 72 98 82 87 91 97 101 109 72 129Z" fill="#bd2037" stroke="#ffda83" stroke-width="3"/>
+  <circle cx="72" cy="109" r="19" fill="#102742" stroke="#e7bd71" stroke-width="3"/>
+  <path d="M59 102L66 107L72 98L78 107L85 102L81 115H63ZM63 117H81V120H63Z" fill="#ffd486" stroke="none"/>
 </svg>

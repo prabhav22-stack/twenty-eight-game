@@ -20,7 +20,9 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
     const label = document.getElementById('trc-toggle-label');
     const arrow = document.getElementById('trc-toggle-arrow');
     if (!box) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isHidden = (box.style.display === 'none' || !box.style.display);
+    document.getElementById('toggle-tactical-card-btn')?.setAttribute('aria-expanded', String(isHidden));
     const resolvedLang = lang || defaultLang || 'en';
     const dict = i18nObj || defaultI18N;
     const t = (dict && dict[resolvedLang]) || (dict && dict.en) || {};
@@ -30,7 +32,7 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
             box.style.display = 'block';
             if (label) label.innerText = t.hideTacticalAnalysis || (isHi ? '🧠 AI सामरिक विश्लेषण छिपाएं' : '🧠 Hide AI Tactical Analysis');
             if (arrow) arrow.innerText = '▴';
-            if (typeof window !== 'undefined' && window.gsap) {
+            if (!reduced && window.gsap) {
                 window.gsap.fromTo(box, { opacity: 0, y: -8 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power2.out' });
                 window.gsap.fromTo('.trc-section', { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.25, stagger: 0.06, ease: 'power2.out' });
             }
@@ -38,7 +40,7 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null) {
             if (modal) {
                 setTimeout(() => {
                     if (box.isConnected && typeof box.scrollIntoView === 'function') {
-                        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        box.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'nearest' });
                     }
                 }, 80);
             }

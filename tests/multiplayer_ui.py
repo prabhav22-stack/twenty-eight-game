@@ -148,7 +148,7 @@ def exercise(browser, url):
         page.wait_for_selector('#end-modal')
         assert page.evaluate("game.t1TrickPts + game.t2TrickPts") == 28
         assert page.evaluate("game.roundTricks.length") == 8
-        assert page.evaluate("JSON.parse(localStorage.getItem('twenty_eight_career_stats'))?.gamesPlayed || 0") == (0 if page == guest else 1)
+        assert page.evaluate("localStorage.getItem('twenty_eight_career_stats') === null")
     host.locator('#next-round-btn').click()
     for page in seats + [guest]:
         page.wait_for_function("game.phase === 'BIDDING' && !game.roundTricks.length")

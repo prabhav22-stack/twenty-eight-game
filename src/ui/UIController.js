@@ -3,7 +3,6 @@ const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)')
  * UIController - DOM Bindings, POV Projection, HUD Orchestration & Input Controller
  * Bridges authoritative engine state to visual cards, felt table, and tactile animations.
  */
-import { recordMatchInCareer } from './stats.js';
 import { RenderQueue } from './RenderQueue.js';
 import { playSound, triggerHaptic, getAudioContext } from './AudioHaptics.js';
 import { BackendAPI } from '../net/BackendAPI.js';
@@ -27,10 +26,11 @@ export function getTurnDurationMs(engine, seat) {
 function cardFace({rank, suit, value}) {
     const index = `<span>${rank}</span><span class="corner-suit">${suit}</span>`;
     const court = ['J', 'K', 'Q'].includes(rank);
+    const art = rank === 'J' ? '<img class="jack-art" src="/src/ui/court.svg" alt="" draggable="false">' : '';
     return `
         ${value > 0 ? `<div class="card-pt-badge">+${value}</div>` : ''}
         <div class="card-corner">${index}</div>
-        <div class="card-center-suit${court ? ' court-suit' : ''}">${suit}</div>
+        ${art}<div class="card-center-suit${court ? ' court-suit' : ''}">${suit}</div>
         <div class="card-corner bottom">${index}</div>
     `;
 }
@@ -221,29 +221,37 @@ export class UIController {
     renderBidGrid(container) {
         const { playerBids, highestBidder, currentBid, currentTurn } = this.engine;
         const hi = currentLang === 'hi';
-        const seats = this.playerNames.map((name, seat) => {
-            const badge = document.createElement('div');
+        this.playerNames.forEach((name, seat) => {
+            let badge = container.children[seat];
+            if (!badge) {
+                badge = document.createElement('div');
+                badge.className = 'bid-seat-badge';
+                badge.innerHTML = '<span class="bid-name"></span><strong class="seat-action"></strong>';
+                container.append(badge);
+            }
             const leading = seat === highestBidder;
             const bid = leading ? currentBid : playerBids?.[seat];
             const passed = bid === 'Pass';
             const active = seat === currentTurn && !passed && !leading;
-            badge.className = 'bid-seat-badge';
             badge.classList.toggle('leading', leading);
             badge.classList.toggle('passed', passed);
             badge.classList.toggle('on-turn', active);
-            const label = document.createElement('span');
-            label.className = 'bid-name';
-            label.textContent = name.length > 9 ? `${COMPASS_SHORT[seat]} · ${name}` : name;
+            badge.classList.toggle('awaiting', active && bid == null);
+            const label = badge.firstElementChild;
+            const value = badge.lastElementChild;
+            const shortName = name.length > 9 ? `${COMPASS_SHORT[seat]} · ${name}` : name;
+            if (label.textContent !== shortName) label.textContent = shortName;
             badge.title = name;
-            const value = document.createElement('strong');
-            value.className = 'seat-action';
             const pending = seat === mySeat ? (hi ? 'बारी' : 'Your turn') : (hi ? 'बोली' : 'Bidding');
-            value.textContent = passed ? (hi ? 'पास' : 'Pass') : bid ?? (active ? pending : '—');
-            if (active && bid == null) badge.classList.add('awaiting');
-            badge.append(label, value);
-            return badge;
+            const action = passed ? (hi ? 'पास' : 'Pass') : String(bid ?? (active ? pending : '—'));
+            if (value.textContent === action) return;
+            const changed = value.textContent && bid != null;
+            value.textContent = action;
+            if (changed && value.animate && !reduceMotion()) {
+                value.animate([{opacity:0, translate:'0 5px'}, {opacity:1, translate:'0 0'}],
+                    {duration:230, easing:'cubic-bezier(.22,.8,.28,1)'});
+            }
         });
-        container.replaceChildren(...seats);
     }
 
     renderLiveAuction() {
@@ -291,13 +299,19 @@ export class UIController {
     renderLog(msg) {
         const l = document.getElementById('log-drawer');
         if (!l) return;
-        let safeMsg = this._escapeHtml(msg);
+        // Give events a consistent timeline marker, independent of emoji fonts.
+        const clean = String(msg).replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '');
+        const safeMsg = this._escapeHtml(clean);
         let formattedMsg = safeMsg.replace(/Player (\d)/g, (match, p1) => {
             const idx = parseInt(p1, 10);
             const pName = this.playerNames[idx] ? this._escapeHtml(this.playerNames[idx]) : match;
             return `<span class='log-highlight'>${pName}</span>`;
         });
         const div = document.createElement('div'); div.className = 'log-entry';
+        if (currentLang !== 'hi') {
+            formattedMsg = formattedMsg.replace(/You<\/span> (wins|bids|plays|chooses)\b/g,
+                (_, verb) => 'You</span> ' + verb.slice(0, -1));
+        }
         div.innerHTML = formattedMsg;
         l.insertBefore(div, l.firstChild);
     }
@@ -709,7 +723,7 @@ export class UIController {
 
         let isHuman = (actualPlayerIndex === mySeat && mySeat !== 99);
         if (isHuman && (this.engine.phase === 'BIDDING' || this.engine.phase === 'PLAYING')) {
-            if (window.gsap) {
+            if (window.gsap && !reduceMotion()) {
                 gsap.killTweensOf(rect);
                 rect.setAttribute('class', 'turn-urgency-rect');
                 gsap.fromTo(rect, 
@@ -727,7 +741,7 @@ export class UIController {
                 );
             }
         } else {
-            if (window.gsap) {
+            if (window.gsap && !reduceMotion()) {
                 gsap.killTweensOf(rect);
                 rect.setAttribute('class', 'turn-urgency-rect');
                 gsap.fromTo(rect,
@@ -739,53 +753,37 @@ export class UIController {
     }
 
     clearTrickWinnerHalo() {
-        const positions = ['bottom', 'right', 'top', 'left'];
-        for (let i = 0; i < 4; i++) {
-            const el = document.getElementById(`player-${positions[i]}`);
-            if (!el) continue;
-            const badge = el.querySelector('.player-badge');
-            if (badge) {
-                badge.classList.remove('trick-winner-halo-friend', 'trick-winner-halo-enemy');
-            }
-            const crown = el.querySelector('.seat-winner-crown');
-            if (crown) crown.remove();
-        }
-        const winPill = document.getElementById('trick-winner-pill');
-        if (winPill) winPill.style.display = 'none';
+        document.querySelectorAll('[data-trick-leader]').forEach(el => el.removeAttribute('data-trick-leader'));
+        const cluster = document.getElementById('trick-meta-cluster');
+        cluster.classList.remove('settled');
+        document.getElementById('trick-winner-pill').style.display = 'none';
     }
 
     updateTrickWinnerHalo(winner) {
-        if (!winner || !this.engine.trickCards || this.engine.trickCards.length === 0 || (this.engine.phase !== 'PLAYING' && this.engine.phase !== 'TRICK_OVER')) {
+        if (!winner || !['PLAYING', 'TRICK_OVER'].includes(this.engine.phase)) {
             this.clearTrickWinnerHalo();
             return;
         }
+        const pos = getVisualPosition(winner.player);
+        const team = winner.player % 2 === (mySeat === 99 ? 0 : mySeat % 2) ? 'home' : 'away';
+        const seat = ['bottom', 'right', 'top', 'left'][pos];
+        const settled = this.engine.trickCards.length === 4;
+        const cluster = document.getElementById('trick-meta-cluster');
+        cluster.classList.toggle('settled', settled);
 
-        const positions = ['bottom', 'right', 'top', 'left'];
-        let visualPos = getVisualPosition(winner.player);
-        let myTeam = (mySeat === 0 || mySeat === 2 || mySeat === 99) ? 1 : 2;
-        let winTeam = (winner.player === 0 || winner.player === 2) ? 1 : 2;
-        let isFriend = (winTeam === myTeam);
-        let haloClass = isFriend ? 'trick-winner-halo-friend' : 'trick-winner-halo-enemy';
-
-        for (let i = 0; i < 4; i++) {
-            const el = document.getElementById(`player-${positions[i]}`);
-            if (!el) continue;
-            const badge = el.querySelector('.player-badge');
-            if (!badge) continue;
-            const existingCrown = badge.querySelector('.seat-winner-crown');
-            if (existingCrown) existingCrown.remove();
-
-            if (i === visualPos) {
-                if (!badge.classList.contains(haloClass)) {
-                    badge.classList.remove('trick-winner-halo-friend', 'trick-winner-halo-enemy');
-                    badge.classList.add(haloClass);
-                    if (window.gsap && !reduceMotion()) {
-                        gsap.fromTo(badge, { scale: 1.12 }, { scale: 1.04, duration: 0.28, ease: "back.out(1.8)" });
-                    }
-                }
-            } else {
-                badge.classList.remove('trick-winner-halo-friend', 'trick-winner-halo-enemy');
-            }
+        // Use the visible name tag for South, where the hand hides the seat badge.
+        const targets = new Set([
+            cluster,
+            document.querySelector(`#player-${seat} .player-badge`),
+            document.querySelector(`#center-table .pos-${pos}`)
+        ]);
+        if (winner.player === mySeat) targets.add(document.getElementById('my-compass-role'));
+        if (settled) targets.add(document.querySelector(team === 'home' ? '#top-hud .t1' : '#top-hud .t2'));
+        document.querySelectorAll('[data-trick-leader]').forEach(el => {
+            if (!targets.has(el)) el.removeAttribute('data-trick-leader');
+        });
+        for (const el of targets) {
+            if (el && el.dataset.trickLeader !== team) el.dataset.trickLeader = team;
         }
     }
 
@@ -805,7 +803,7 @@ export class UIController {
                 ? (currentLang === 'hi' ? '🎴 राउंड 2 के पत्ते बांटे जा रहे हैं...' : '🎴 Dealing Round 2 (4 Cards)...')
                 : (currentLang === 'hi' ? '🎴 पहले 4 पत्ते बांटे जा रहे हैं...' : '🎴 Dealing 4 Cards...');
             if (pill) { pill.className = ''; pill.innerHTML = `<span>${dealText}</span>`; }
-            if (ptsPill) ptsPill.innerHTML = `<span>💰 ${isRound2 ? (currentLang === 'hi' ? 'अंतिम राउंड' : 'Final Round') : (currentLang === 'hi' ? 'न्यूनतम बोली: 16' : 'Min Bid: 16')}</span>`;
+            if (ptsPill) ptsPill.innerHTML = `<span>${isRound2 ? (currentLang === 'hi' ? 'अंतिम राउंड' : 'Final Round') : (currentLang === 'hi' ? 'न्यूनतम बोली: 16' : 'Min Bid: 16')}</span>`;
             return;
         }
 
@@ -817,7 +815,11 @@ export class UIController {
 
         let ptsWord = (t && t.pts) ? t.pts : (currentLang === 'hi' ? 'अंक' : 'pts');
 
-        if (this.engine.phase === 'ROUND_OVER') return;
+        if (this.engine.phase === 'ROUND_OVER') {
+            this.clearTrickWinnerHalo();
+            ptsPill.replaceChildren();
+            return;
+        }
         if (this.engine.trickCards.length === 0) {
             this.clearTrickWinnerHalo();
             if (winPill) winPill.style.display = 'none';
@@ -835,47 +837,26 @@ export class UIController {
             let winner = this.engine._getCurrentTrickWinner();
             this.updateTrickWinnerHalo(winner);
             let pts = this.engine._countPointsInTrick();
-            let myTeam = (mySeat === 0 || mySeat === 2 || mySeat === 99) ? 1 : 2;
-            let winTeam = winner ? ((winner.player === 0 || winner.player === 2) ? 1 : 2) : myTeam;
-            let isUserTeam = (winTeam === myTeam);
-
-            // Render Center Trick Winner Pill
-            if (winPill && winner && winner.card) {
-                let seatLabel = '';
-                let dirFull = COMPASS_FULL[winner.player] || 'West';
-                let dirLetter = COMPASS_SHORT[winner.player] || 'W';
-                if (winner.player === mySeat && mySeat !== 99) {
-                    seatLabel = currentLang === 'hi' ? `आप (${dirLetter})` : `You (${dirLetter})`;
-                } else if (winner.player === (mySeat + 2) % 4 && mySeat !== 99) {
-                    seatLabel = currentLang === 'hi' ? `साथी (${dirLetter})` : `Partner (${dirLetter})`;
-                } else {
-                    seatLabel = `${dirFull} (${dirLetter})`;
-                }
-
-                let isCardRed = (winner.card.suit === '♥' || winner.card.suit === '♦');
-                let cardBadgeHTML = `<span class="trick-winner-card-badge" style="color:${isCardRed ? '#f87171' : '#fff'};">${winner.card.rank}${winner.card.suit}</span>`;
-
-                winPill.className = `trick-winner-pill ${isUserTeam ? 'winner-user-team' : 'winner-opp-team'}`;
-                winPill.innerHTML = `
-                    <span>${currentLang === 'hi' ? 'आगे' : 'Winning'} · ${seatLabel.split(' (')[0]}</span>
-                    ${cardBadgeHTML}
-                `;
+            const settled = this.engine.trickCards.length === 4;
+            const hi = currentLang === 'hi';
+            const status = settled ? (hi ? 'जीत' : 'Won') : (hi ? 'आगे' : 'Leading');
+            const name = this.playerNames[winner.player];
+            const { rank, suit } = winner.card;
+            const lead = this.engine.leadSuit || this.engine.trickCards[0].card.suit;
+            const summary = JSON.stringify([status, name, rank, suit, lead, pts]);
+            const cluster = document.getElementById('trick-meta-cluster');
+            if (cluster.dataset.summary !== summary || winPill.style.display === 'none') {
+                cluster.dataset.summary = summary;
                 winPill.style.display = 'flex';
-            }
-
-            // Render Trick Pot & Led Suit pill
-            let ledSuit = this.engine.leadSuit || (this.engine.trickCards[0] && this.engine.trickCards[0].card ? this.engine.trickCards[0].card.suit : '');
-            let ledColor = (ledSuit === '♥' || ledSuit === '♦') ? '#f87171' : '#f8fafc';
-            if (ptsPill) {
-                ptsPill.innerHTML = `
-                    <span>${currentLang === 'hi' ? 'चाल' : 'Led'} <b style="color:${ledColor}; font-weight:800;">${ledSuit}</b></span>
-                    <span style="opacity:0.4;">•</span>
-                    <span><b>${pts}</b> ${ptsWord}</span>
-                `;
+                winPill.innerHTML = `<span class="leader-copy"><small>${status}</small>
+                    <strong>${this._escapeHtml(name)}</strong></span>
+                    <span class="trick-winner-card-badge ${'♥♦'.includes(suit) ? 'red' : ''}">${rank}${suit}</span>`;
+                ptsPill.innerHTML = `<span>${hi ? 'चाल' : 'Led'} <b class="${'♥♦'.includes(lead) ? 'red' : ''}">${lead}</b></span>
+                    <strong>${settled ? '+' : ''}${pts} ${ptsWord}</strong>`;
             }
 
             // Show/hide banner based on whose turn it is mid-trick with context-aware void guidance
-            if (this.engine.phase === 'PLAYING' && this.engine.currentTurn === mySeat && mySeat !== 99) {
+            if (!settled && this.engine.phase === 'PLAYING' && this.engine.currentTurn === mySeat && mySeat !== 99) {
                 let myHand = this.engine.players[mySeat] || [];
                 let leadSuit = this.engine.leadSuit || (this.engine.trickCards[0] && this.engine.trickCards[0].card ? this.engine.trickCards[0].card.suit : null);
                 let hasLead = leadSuit ? myHand.some(c => c && c.suit === leadSuit) : true;
@@ -1004,7 +985,7 @@ export class UIController {
             let isPartner = (actualPlayerIndex === (mySeat + 2) % 4 && mySeat !== 99);
             let badgeClass = isPartner ? 'player-badge partner' : (isMe ? 'player-badge' : 'player-badge enemy');
             let isDealing = (this.engine.phase === 'DEALING_1' || this.engine.phase === 'DEALING_2');
-            let isCurrent = (actualPlayerIndex === this.engine.currentTurn && this.engine.phase !== 'ROUND_OVER' && !isDealing);
+            let isCurrent = (actualPlayerIndex === this.engine.currentTurn && this.engine.phase !== 'ROUND_OVER' && this.engine.phase !== 'TRICK_OVER' && !isDealing);
             if (isCurrent) badgeClass += ' active-turn'; 
 
             const bidderCrown = this.engine.phase !== 'BIDDING' && actualPlayerIndex === this.engine.highestBidder ? '<span class="bidder-mark" title="Bid winner">♛</span>' : '';
@@ -1184,7 +1165,7 @@ export class UIController {
                 const tilt = target.style.getPropertyValue('--rot') || '0deg';
                 const motion = flyer.animate([
                     {translate:'0px 0px', rotate:'0deg'},
-                    {translate:`${x * .5}px ${y * .5 - 12}px`, rotate:x < 0 ? '-6deg' : '6deg'},
+                    {translate:`${x * .48}px ${y * .48 - 18}px`, rotate:x < 0 ? '-9deg' : '9deg', scale:'1.07', offset:.48},
                     {translate:`${x}px ${y}px`, rotate:tilt}
                 ], {duration:flight * speed, easing:'cubic-bezier(.24,.55,.32,1)', fill:'forwards'});
                 motion.onfinish = () => {
@@ -1193,8 +1174,9 @@ export class UIController {
                     target.style.visibility = 'visible';
                     target.style.opacity = '1';
                     if (seat === mySeat) target.animate(
-                        [{scale:'.1 .9', opacity:.55}, {scale:'1', opacity:1}],
-                        {duration:125 * speed, easing:'ease-out'});
+                        [{transformOrigin:'center', rotate:'y 83deg', opacity:.72},
+                         {rotate:'y -4deg', opacity:1, offset:.8}, {rotate:'y 0deg', opacity:1}],
+                        {duration:170 * speed, easing:'ease-out'});
                     const count = document.getElementById(`badge-cnt-${seat}`);
                     if (count) count.textContent = index + 1;
                 };
@@ -1203,7 +1185,7 @@ export class UIController {
         later(start + interval * 15, () => deck.animate([{opacity:1},{opacity:0}],
             {duration:180 * speed, fill:'forwards'}));
         // Timer also completes the deal if a browser cancels a flight on resize.
-        later(start + interval * 15 + flight + 150, () => {
+        later(start + interval * 15 + flight + 180, () => {
             this.clearActiveDealAnimation();
             onComplete();
         });
@@ -1242,9 +1224,11 @@ export class UIController {
             const pace = window.GAME_SPEED_MULTIPLIER || 1;
             div.animate([
                 {translate:`${dx}px ${dy}px`, rotate:`${dx > 0 ? 9 : -9}deg`, scale:useCard ? '1' : '.6', opacity:.6},
-                {translate:`${dx * .35}px ${dy * .35 - 15}px`, rotate:'1deg', scale:'1.08', opacity:1, offset:.55},
+                {translate:`${dx * .43}px ${dy * .43 - Math.min(34, innerHeight * .04)}px`,
+                    rotate:`${dx > 0 ? 4 : -4}deg`, scale:'1.09', opacity:1, offset:.48},
+                {translate:'0 -2px', rotate:'0deg', scale:'1.025', opacity:1, offset:.84},
                 {translate:'0 0', rotate:'0deg', scale:'1', opacity:1}
-            ], {duration:340 * pace, delay:delaySec * 1000 * pace, easing:'cubic-bezier(.19,.65,.3,1)', fill:'backwards'});
+            ], {duration:365 * pace, delay:delaySec * 1000 * pace, easing:'cubic-bezier(.23,.55,.28,1)', fill:'backwards'});
         }
         playSound('play');
         this.updateTrickHUD();
@@ -1416,8 +1400,7 @@ export class UIController {
             winning.style.zIndex = '80';
             winning.classList.add('trick-won');
         }
-        const pill = document.getElementById('trick-winner-pill');
-        if (pill) pill.textContent = this.playerNames[winnerIndex] + '  +' + this.engine._countPointsInTrick();
+        this.updateTrickHUD();
         this.trickBeat2Timer = setTimeout(() => {
             if (token !== this._trickAnimSeq) return;
             if (!motion || !cards.length) return finish();
@@ -1430,8 +1413,8 @@ export class UIController {
             this._trickAnimationWatchdog = setTimeout(finish, 950 * speed);
             this.sweepAnimations = cards.map((card, i) => card.animate([
                 {transform:card.style.transform, opacity:1},
-                {transform:`translate(-50%,-50%) rotate(${(i-1.5)*4}deg)`, offset:.38, opacity:1, easing:'ease-in'},
-                {transform:`translate(-50%,-50%) translate(${dx}px,${dy}px) scale(.25) rotate(18deg)`, opacity:0}
+                {transform:`translate(-50%,-50%) rotate(${(i-1.5)*4}deg)`, offset:.36, opacity:1, easing:'ease-in'},
+                {transform:`translate(-50%,-50%) translate(${dx}px,${dy}px) scale(.32) rotate(${dx < 0 ? -14 : 14}deg)`, opacity:0}
             ], {duration:540 * speed, delay:26 * i * speed, easing:'ease-in-out', fill:'forwards'}));
             Promise.allSettled(this.sweepAnimations.map(a => a.finished)).then(finish);
         }, (motion ? 540 : 380) * speed);
@@ -2156,7 +2139,7 @@ export class UIController {
 
         const modalReshuffleBtn = document.getElementById('modal-reshuffle-btn');
         if (modalReshuffleBtn) {
-            modalReshuffleBtn.innerText = t.reshuffleZeroPts || '🔄 Reshuffle Deck (0 Pts Hand)';
+            modalReshuffleBtn.innerText = t.reshuffleZeroPts || 'Redeal zero-point hand';
             modalReshuffleBtn.style.display = (hand.length === 4 && handPts === 0) ? 'block' : 'none';
         }
         document.getElementById('modal-pass-btn').textContent = hi ? t.passTurn : 'Pass';
@@ -2306,7 +2289,12 @@ export class UIController {
         if (!endModalEl) return;
         this._lastEndedRoundId = this.engine.roundId || 1;
         document.getElementById('waiting-next').hidden = isHost;
-        endModalEl.style.display = 'block'; 
+        endModalEl.style.display = 'block';
+        endModalEl.scrollTop = 0;
+        if (!reduceMotion() && endModalEl.animate && window.innerWidth <= 680) {
+            endModalEl.animate([{translate:'0 28px', opacity:0}, {translate:'0 0', opacity:1}],
+                {duration:310, easing:'cubic-bezier(.22,.8,.28,1)'});
+        }
         if (typeof hideYourTurnBanner === 'function') hideYourTurnBanner(); 
         let bidTeam = (this.engine.highestBidder === 0 || this.engine.highestBidder === 2) ? 1 : 2;
         let pts = bidTeam === 1 ? this.engine.t1TrickPts : this.engine.t2TrickPts;
@@ -2322,6 +2310,7 @@ export class UIController {
         const contract = this.engine.currentBid;
         const made = this.engine.roundSuccess;
         const change = (made ? '+' : '−') + this.engine.gamePointsWon;
+        const unit = isHi ? 'गेम अंक' : this.engine.gamePointsWon === 1 ? 'game point' : 'game points';
         const title = document.getElementById('end-title');
         title.textContent = isSpectator ? (isHi ? 'दौर समाप्त' : 'Round complete')
             : isUserWinner ? (isHi ? 'आपकी टीम जीती' : 'Your team won')
@@ -2329,19 +2318,14 @@ export class UIController {
         document.getElementById('end-icon').textContent = made
             ? (isHi ? 'लक्ष्य पूरा' : 'Contract made') : (isHi ? 'लक्ष्य अधूरा' : 'Contract broken');
         const result = (name, score, team) =>
-            `<div class="${winningTeamNum === team ? 'won' : ''}">${name}<strong>${score}</strong></div>`;
+            `<div class="${winningTeamNum === team ? 'won' : ''}">${name}<strong>${score}</strong>${winningTeamNum === team ? `<span class="won-label">${isHi ? 'विजेता' : 'Winner'}</span>` : ''}</div>`;
         const msg = `<div class="round-scores">
             ${result(ns, this.engine.t1TrickPts, 1)}
             ${result(ew, this.engine.t2TrickPts, 2)}
         </div>
-        <div>${bidTeam === 1 ? ns : ew} · ${isHi ? 'लक्ष्य' : 'Target'} ${contract} · ${change} ${isHi ? 'गेम अंक' : 'game pts'}</div>
+        <div>${bidTeam === 1 ? ns : ew} · ${isHi ? 'लक्ष्य' : 'Target'} ${contract} · ${change} ${unit}</div>
         <div class="contract-meter" style="--earned:${pts * 100 / 28}%;--goal:${contract * 100 / 28}%"></div>`;
 
-        if (!isHost && !isSpectator && this._recordedRound !== this.engine.roundId) {
-            this._recordedRound = this.engine.roundId;
-            recordMatchInCareer(isUserWinner, bidTeam === userTeam, made, contract,
-                userTeam === 1 ? this.engine.t1TrickPts : this.engine.t2TrickPts, window.currentDifficulty);
-        }
         if (isUserWinner) {
             if (typeof triggerVictoryConfetti === 'function') triggerVictoryConfetti();
             else if (typeof window !== 'undefined' && typeof window.triggerVictoryConfetti === 'function') window.triggerVictoryConfetti();
@@ -2365,6 +2349,7 @@ export class UIController {
         const toggleBtn = document.getElementById('toggle-tactical-card-btn');
         if (toggleBtn) {
             toggleBtn.style.display = 'inline-flex';
+            toggleBtn.setAttribute('aria-expanded', 'false');
             const label = document.getElementById('trc-toggle-label');
             const arrow = document.getElementById('trc-toggle-arrow');
             if (label) label.innerText = t.viewTacticalAnalysis || (isHi ? '🧠 AI सामरिक विश्लेषण देखें' : '🧠 View AI Tactical Analysis');
@@ -2501,15 +2486,15 @@ function showKbdHintBar() {
 if (typeof document !== 'undefined') {
     document.addEventListener('keydown', function(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable)) return;
+    if (e.key !== 'Escape' && e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT' || e.target.isContentEditable)) return;
     var key = e.key;
 
     if (e.repeat || document.querySelector('dialog[open]')) return;
-    if (key !== 'Escape' && ['start-screen','settings-modal','stats-modal','log-modal','handover-modal','share-modal']
+    if (key !== 'Escape' && ['start-screen','settings-modal','log-modal','handover-modal','share-modal']
         .some(id => document.getElementById(id)?.getClientRects().length)) return;
 
     const picker = document.getElementById('trump-modal');
-    if (picker?.getClientRects().length) {
+    if (key !== 'Escape' && picker?.getClientRects().length) {
         const suits = [...picker.querySelectorAll('button')];
         const index = suits.indexOf(document.activeElement);
         if (suits.length && ['ArrowLeft', 'ArrowRight'].includes(key)) {
@@ -2549,7 +2534,7 @@ if (typeof document !== 'undefined') {
 
     // Escape: close open modals / drawers
     if (key === 'Escape') {
-        var dismissableModals = ['settings-modal', 'stats-modal', 'share-modal', 'handover-modal', 'partner-change-modal', 'partner-rejected-modal'];
+        var dismissableModals = ['settings-modal', 'share-modal', 'handover-modal', 'partner-change-modal', 'partner-rejected-modal'];
         for (var mi = 0; mi < dismissableModals.length; mi++) {
             var mEl = document.getElementById(dismissableModals[mi]);
             if (mEl && mEl.style.display && mEl.style.display !== 'none') {

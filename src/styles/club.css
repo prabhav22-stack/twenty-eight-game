@@ -266,10 +266,10 @@ body:has(:is(#trump-modal,#bid-modal)[style*="display: block"]) #trick-meta-clus
 #deal-layer .card {position:absolute;left:50%;top:var(--table-center-y,48%);transform:translate(-50%,-50%);width:var(--opp-card-w);height:var(--opp-card-h);transition:none}
 #deal-layer .shoe {filter:drop-shadow(0 2px #1c3142) drop-shadow(0 2px #e6d5b2) drop-shadow(0 4px 6px #031c19aa)}
 /* Shared dialog treatments */
-.modal,#stats-modal>div,#settings-modal>div,.custom-partner-modal-box,.log-modal-box,#rules,#dramatic-reveal,.club-panel,#tracker-drawer {
+.modal,#settings-modal>div,.custom-partner-modal-box,.log-modal-box,#rules,#dramatic-reveal,.club-panel,#tracker-drawer {
     background:var(--panel)!important;border:var(--edge)!important;box-shadow:inset 0 1px #fff1cc12,0 18px 55px #00111080!important
 }
-.modal,.log-modal-box,#settings-modal>div,#stats-modal>div,#rules,#tracker-drawer {scrollbar-width:thin;scrollbar-color:#baab796e transparent}
+.modal,.log-modal-box,#settings-modal>div,#rules,#tracker-drawer {scrollbar-width:thin;scrollbar-color:#baab796e transparent}
 .modal .modal-sub {font:500 13px/1.45 var(--club-font);color:#bed6cf}
 .modal .modal-pass-btn {border-radius:10px;font-family:var(--club-font);min-height:36px}
 #bid-modal .bid-chip {min-height:37px}

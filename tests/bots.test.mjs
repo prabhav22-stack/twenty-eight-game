@@ -111,3 +111,109 @@ for (const difficulty of ['easy','medium','hard']) {
         }
     });
 }
+
+test('opening plan rewards trump control and does not bid against partner', async () => {
+    const g = new TwentyEightEngine();
+    const c = g.inference.allCards;
+    g.phase = 'BIDDING';
+    g.currentTurn = 1;
+    g.highestBidder = 0;
+    g.currentBid = 19;
+    g.players[1] = [c[7], c[6], c[5], c[4]];
+    assert.equal(await g.getAIBidAsync(), 20);
+    g.highestBidder = 3;
+    assert.equal(await g.getAIBidAsync(), 'Pass');
+    g.highestBidder = 0;
+    g.players[1] = [c[0], c[8], c[16], c[24]];
+    g.currentBid = 15;
+    assert.equal(g.getAIBid(), 'Pass');
+    g.players[1] = [c[7], c[6], c[13], c[12]];
+    g.highestBidder = 1;
+    assert.equal(await g.getAITrumpAsync(), c[7].suit);
+});
+
+test('fourth seat feeds a safe partner when sampling is unavailable', () => {
+    const g = new TwentyEightEngine();
+    const c = g.inference.allCards;
+    Object.assign(g, {phase:'PLAYING', currentTurn:2, highestBidder:1,
+        trumpSuit:c[8].suit, trumpRevealed:true, leadSuit:c[0].suit,
+        trickCards:[{player:3,card:c[1]}, {player:0,card:c[7]}, {player:1,card:c[5]}]});
+    g.players[2] = [c[8], c[16], c[22]];
+    g.inference.sampleHypotheticalWorld = () => null;
+    assert.deepEqual(g.getAIPlay(), {reveal:false, index:2});
+});
+
+test('the last defender can reveal for a decisive trick without inspecting hidden cards', () => {
+    const g = new TwentyEightEngine();
+    g.resetRound();
+    const c = g.inference.allCards;
+    const table = [{player:1,card:c[7]}, {player:2,card:c[0]}, {player:3,card:c[1]}];
+    Object.assign(g, {phase:'PLAYING', currentTurn:0, highestBidder:1, currentBid:16,
+        trumpSet:true, leadSuit:c[0].suit, trickCards:table, t1TrickPts:10, t2TrickPts:15});
+    g.players[0] = [c[8]];
+    for (const card of c) if (card !== c[8]) g.inference.recordCardPlay(1,card,card.suit);
+    for (const seat of [1,2,3]) Object.defineProperty(g.players, seat, {
+        get() { throw Error('read another hand'); }
+    });
+    // Only the public information and hypothesized suit may affect this choice.
+    g.inference.sampleSecretTrump = () => c[8].suit;
+    for (const hidden of [c[8].suit,c[16].suit]) {
+        g.trumpSuit = hidden;
+        assert.deepEqual(g.getAIPlay(), {reveal:true, index:0});
+    }
+    g.inference.sampleSecretTrump = () => c[16].suit;
+    assert.deepEqual(g.getAIPlay(), {reveal:false, index:0});
+});
+
+test('online advice cannot force a reveal over a partner winning the trick', async t => {
+    const g = new TwentyEightEngine();
+    g.resetRound();
+    const c = g.inference.allCards;
+    Object.assign(g, {phase:'PLAYING', currentTurn:2, highestBidder:1,
+        trumpSet:true, trumpSuit:c[8].suit, leadSuit:c[0].suit,
+        trickCards:[{player:3,card:c[1]}, {player:0,card:c[7]}, {player:1,card:c[5]}]});
+    g.players[2] = [c[22], c[8]];
+    let request;
+    globalThis.cloudBots = true;
+    globalThis.BackendAPI = {getBotBrain: async payload => {
+        request = payload;
+        return {chosenAction:{cardIndex:0, revealTrump:true}};
+    }};
+    t.after(() => { delete globalThis.cloudBots; delete globalThis.BackendAPI; });
+    const move = await g.getAIPlayAsync();
+    assert.equal(request.bidState.trumpSuit, null);
+    assert.equal(move.reveal, false);
+    assert.equal(move.index, 0);
+});
+
+test('Easy keeps the partner competitive for a player seated East', t => {
+    globalThis.mySeat = 1;
+    globalThis.currentDifficulty = 'easy';
+    t.after(() => { delete globalThis.mySeat; delete globalThis.currentDifficulty; });
+    const g = new TwentyEightEngine();
+    g.resetRound();
+    for (const seat of [2,3]) {
+        g.currentTurn = seat;
+        g.players[seat] = g.inference.allCards.slice(4,8);
+        assert.equal(g.getAIBid(), seat === 2 ? 'Pass' : 16);
+    }
+});
+
+test('a fourth-seat partner banks the points needed to make or defeat the bid', () => {
+    for (const bidder of [0, 1]) {
+        const g = new TwentyEightEngine();
+        g.resetRound();
+        const c = g.inference.allCards;
+        Object.assign(g, {phase:'PLAYING', currentTurn:2, highestBidder:bidder,
+            currentBid:16, t1TrickPts:bidder === 0 ? 12 : 9,
+            trumpSuit:c[8].suit, trumpRevealed:true, leadSuit:c[0].suit,
+            trickCards:[{player:3,card:c[1]}, {player:0,card:c[7]}, {player:1,card:c[2]}]});
+        // Partner's jack is worth three. A ten adds the fourth point
+        // without spending our trump or our other jack.
+        g.players[2] = [c[8], c[16], c[20], c[31]];
+        let searched = false;
+        g.inference.sampleHypotheticalWorld = () => { searched = true; return null; };
+        assert.deepEqual(g.getAIPlay(), {reveal:false, index:2});
+        assert.equal(searched, false);
+    }
+});

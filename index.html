@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#08162a">
+<meta name="theme-color" content="#061522">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
@@ -21,7 +21,7 @@
 <script defer src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.1/vanilla-tilt.min.js"></script>
 
-    <link rel="stylesheet" href="src/styles/main.css?v=4.3.0">
+    <link rel="stylesheet" href="src/styles/main.css?v=4.6.0">
 </head>
 <body class="game-shell">
 <div id="game-toast-container" role="status" aria-live="polite"></div>
@@ -29,102 +29,95 @@
 <div id="compass-bar">
     <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
         <div class="my-compass-tag" id="my-compass-role">🧭 YOU: CONNECTING...</div>
-        <button type="button" class="bar-icon-btn" id="orientation-toggle-btn" onclick="toggleTableOrientation()" title="Table View: 1st-Person vs Compass" style="font-weight:700; font-size:0.72rem; padding:2px 8px; border-radius:12px; display:inline-flex; align-items:center; gap:4px; border:1px solid rgba(229,193,88,0.4); background:rgba(0,0,0,0.5); color:var(--gold-bright); cursor:pointer;">
+        <button type="button" class="bar-icon-btn" id="orientation-toggle-btn" aria-label="Change table view" onclick="toggleTableOrientation()" title="Table View: 1st-Person vs Compass" style="font-weight:700; font-size:0.72rem; padding:2px 8px; border-radius:12px; display:inline-flex; align-items:center; gap:4px; border:1px solid rgba(229,193,88,0.4); background:rgba(0,0,0,0.5); color:var(--gold-bright); cursor:pointer;">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6z"/></svg> <span id="orientation-btn-text">1st-Person</span>
         </button>
     </div>
     <div class="compass-roster"></div>
     <div class="bar-quick-actions top-nav-actions">
-        <button type="button" class="bar-icon-btn" onclick="openStatsModal()" id="stats-icon-btn" title="Career Stats & Elo" style="font-weight:700;"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V10h4v10zM10 20V4h4v16zM16 20V8h4v12z"/></svg> <span id="stats-btn-text">Stats</span></button>
-        <button type="button" class="bar-icon-btn" onclick="toggleLogModal()" id="log-icon-btn" title="Game History / Log"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l4 2"/></svg> <span id="log-btn-text">Log</span></button>
-        <button type="button" class="bar-icon-btn" onclick="openSettingsModal()" id="settings-icon-btn" title="Game Settings & Simulation" style="font-weight:700; color:var(--gold-bright); border-color:rgba(229,193,88,0.45); background:rgba(0,0,0,0.5);"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg> <span id="settings-btn-text">Settings</span></button>
+        <button type="button" class="bar-icon-btn" onclick="toggleLogModal()" id="log-icon-btn" aria-label="Game history" title="Game History / Log"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l4 2"/></svg> <span id="log-btn-text">Log</span></button>
+        <button type="button" class="bar-icon-btn" onclick="openSettingsModal()" id="settings-icon-btn" aria-label="Settings" title="Game Settings & Simulation" style="font-weight:700; color:var(--gold-bright); border-color:rgba(229,193,88,0.45); background:rgba(0,0,0,0.5);"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg> <span id="settings-btn-text">Settings</span></button>
         <button type="button" class="bar-icon-btn" id="sound-btn" onclick="toggleAudio()" title="Toggle Sound" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4Z"/><path class="on" d="M16 8q4 4 0 8m3-11q6 7 0 14"/><path class="off" d="m16 9 6 6m-6 0 6-6"/></svg></button>
-        <button type="button" class="bar-icon-btn" onclick="exitToMainMenu()" id="exit-icon-btn" title="Leave Match & Return to Menu"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 4H4v16h7m-1-8h11m-5-5 5 5-5 5"/></svg> <span id="exit-btn-text">Exit</span></button>
+        <button type="button" class="bar-icon-btn" onclick="exitToMainMenu()" id="exit-icon-btn" aria-label="Leave match" title="Leave Match & Return to Menu"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 4H4v16h7m-1-8h11m-5-5 5 5-5 5"/></svg> <span id="exit-btn-text">Exit</span></button>
         <button type="button" class="bar-icon-btn" onclick="openShareModal()" id="share-icon-btn" title="Share Room Invite" style="display:none;" aria-label="Invite"><svg viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2"/></svg><span>Invite</span></button>
         <button type="button" class="bar-icon-btn" onclick="openHandoverModal()" id="handover-icon-btn" title="Hand Over Seat via QR Code" style="display:none; color:var(--gold-bright); font-weight:800; border-color:rgba(229,193,88,0.5);" aria-label="Handover"><svg viewBox="0 0 24 24"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg><span>Handover</span></button>
     </div>
 </div>
 
 <!-- ==================== GAME SETTINGS MODAL ==================== -->
-<div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.82); z-index:2250; align-items:center; justify-content:center; padding:14px; backdrop-filter:blur(6px);">
-    <div style="background:linear-gradient(155deg, rgba(15,23,42,0.97), rgba(8,14,26,0.99)); border:1.5px solid rgba(229,193,88,0.4); border-radius:16px; padding:18px 20px; width:100%; max-width:400px; box-shadow:0 12px 35px rgba(0,0,0,0.75); color:#f8fafc;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:8px;">
-            <div style="font-family:'Cinzel',serif; font-size:1.15rem; font-weight:900; color:var(--gold-bright); display:flex; align-items:center; gap:8px;">
-                <span>⚙️</span> <span id="settings-modal-title">Game Settings</span>
-            </div>
-            <button type="button" class="log-modal-close" onclick="closeSettingsModal()" style="background:none; border:none; color:#94a3b8; font-size:1.2rem; cursor:pointer;" aria-label="Close settings">✕</button>
+<div id="settings-modal" style="display:none" class="sheet-layer" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="sheet">
+        <div class="sheet-heading">
+            <h2 id="settings-modal-title">Game Settings</h2>
+            <button type="button" class="log-modal-close" onclick="closeSettingsModal()" aria-label="Close settings">✕</button>
         </div>
 
-        <div style="display:flex; flex-direction:column; gap:12px;">
+        <div class="preferences">
             <small id="host-settings-note" data-hi="खेल की गति और बॉट का स्तर होस्ट चुनता है।" hidden>The host sets bot difficulty and game pace.</small>
             <!-- AI Difficulty -->
-            <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:10px 12px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <span style="font-size:0.75rem; font-weight:800; color:#cbd5e1;">🤖 AI Difficulty</span>
-                    <span id="settings-diff-pill" style="font-size:0.65rem; font-weight:800; padding:1px 7px; border-radius:8px; background:rgba(234,179,8,0.18); border:1px solid #eab308; color:#fde047;">Medium</span>
+            <div class="preference">
+                <div class="preference-label" id="preference-0">
+                    <span data-hi="बॉट का स्तर">Bot difficulty</span>
                 </div>
-                <div style="display:flex; gap:6px;">
-                    <button type="button" class="setting-opt-btn" id="s-diff-easy" onclick="setDifficultyUI('easy')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Easy</button>
-                    <button type="button" class="setting-opt-btn active" id="s-diff-medium" onclick="setDifficultyUI('medium')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">Medium</button>
-                    <button type="button" class="setting-opt-btn" id="s-diff-hard" onclick="setDifficultyUI('hard')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Hard</button>
+                <div class="setting-options" role="group" aria-labelledby="preference-0">
+                    <button type="button" class="setting-opt-btn" id="s-diff-easy" onclick="setDifficultyUI('easy')">Easy</button>
+                    <button type="button" class="setting-opt-btn" id="s-diff-medium" onclick="setDifficultyUI('medium')">Medium</button>
+                    <button type="button" class="setting-opt-btn" id="s-diff-hard" onclick="setDifficultyUI('hard')">Hard</button>
                 </div>
             </div>
 
             <!-- Table Orientation -->
-            <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:10px 12px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <span style="font-size:0.75rem; font-weight:800; color:#cbd5e1;">🧭 Table Orientation</span>
-                    <span id="settings-orient-pill" style="font-size:0.65rem; font-weight:800; padding:1px 7px; border-radius:8px; background:rgba(56,189,248,0.18); border:1px solid #38bdf8; color:#7dd3fc;">1st-Person</span>
+            <div class="preference">
+                <div class="preference-label" id="preference-1">
+                    <span data-hi="मेज़ का दृश्य">Table view</span>
                 </div>
-                <div style="display:flex; gap:6px;">
-                    <button type="button" class="setting-opt-btn active" id="s-orient-first" onclick="setOrientationUI('FIRST_PERSON')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">1st-Person (You at Bottom)</button>
-                    <button type="button" class="setting-opt-btn" id="s-orient-compass" onclick="setOrientationUI('COMPASS')" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Compass (Fixed)</button>
+                <div class="setting-options" role="group" aria-labelledby="preference-1">
+                    <button type="button" class="setting-opt-btn" id="s-orient-first" onclick="setOrientationUI('FIRST_PERSON')">You at bottom</button>
+                    <button type="button" class="setting-opt-btn" id="s-orient-compass" onclick="setOrientationUI('COMPASS')">Fixed compass</button>
                 </div>
             </div>
 
             <!-- Game Pace -->
-            <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:10px 12px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <span style="font-size:0.75rem; font-weight:800; color:#cbd5e1;">⚡ Game Pace</span>
-                    <span id="settings-speed-pill" style="font-size:0.65rem; font-weight:800; padding:1px 7px; border-radius:8px; background:rgba(16,185,129,0.18); border:1px solid #10b981; color:#6ee7b7;">1x</span>
+            <div class="preference">
+                <div class="preference-label" id="preference-2">
+                    <span data-hi="खेल की गति">Game speed</span>
                 </div>
-                <div style="display:flex; gap:5px;">
-                    <button type="button" class="setting-opt-btn" id="s-spd-05" onclick="setSpeedUI(0.5)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">0.5x</button>
-                    <button type="button" class="setting-opt-btn" id="s-spd-075" onclick="setSpeedUI(0.75)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">0.75x</button>
-                    <button type="button" class="setting-opt-btn active" id="s-spd-1" onclick="setSpeedUI(1.0)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">1x</button>
-                    <button type="button" class="setting-opt-btn" id="s-spd-15" onclick="setSpeedUI(1.5)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">1.5x</button>
-                    <button type="button" class="setting-opt-btn" id="s-spd-2" onclick="setSpeedUI(2.0)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">2x</button>
+                <div class="setting-options" role="group" aria-labelledby="preference-2">
+                    <button type="button" class="setting-opt-btn" id="s-spd-05" onclick="setSpeedUI(0.5)">0.5x</button>
+                    <button type="button" class="setting-opt-btn" id="s-spd-075" onclick="setSpeedUI(0.75)">0.75x</button>
+                    <button type="button" class="setting-opt-btn" id="s-spd-1" onclick="setSpeedUI(1.0)">1x</button>
+                    <button type="button" class="setting-opt-btn" id="s-spd-15" onclick="setSpeedUI(1.5)">1.5x</button>
+                    <button type="button" class="setting-opt-btn" id="s-spd-2" onclick="setSpeedUI(2.0)">2x</button>
                 </div>
             </div>
 
             <!-- Turn Timer Display -->
-            <div style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08); border-radius:12px; padding:10px 12px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <span style="font-size:0.75rem; font-weight:800; color:#cbd5e1;">⏱️ Turn Countdown Timer</span>
-                    <span id="settings-timer-pill" style="font-size:0.65rem; font-weight:800; padding:1px 7px; border-radius:8px; background:rgba(16,185,129,0.18); border:1px solid #10b981; color:#6ee7b7;">Visible</span>
+            <div class="preference">
+                <div class="preference-label" id="preference-3">
+                    <span data-hi="बारी का समय">Turn timer</span>
                 </div>
-                <div style="display:flex; gap:6px;">
-                    <button type="button" class="setting-opt-btn active" id="s-timer-show" onclick="setTimerVisibilityUI(true)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(229,193,88,0.2); border:1px solid var(--gold-bright); color:var(--gold-bright); cursor:pointer;">Show Timer</button>
-                    <button type="button" class="setting-opt-btn" id="s-timer-hide" onclick="setTimerVisibilityUI(false)" style="flex:1; padding:5px; border-radius:8px; font-size:0.72rem; font-weight:700; background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); color:#94a3b8; cursor:pointer;">Hide Timer</button>
+                <div class="setting-options" role="group" aria-labelledby="preference-3">
+                    <button type="button" class="setting-opt-btn" id="s-timer-show" onclick="setTimerVisibilityUI(true)">Show</button>
+                    <button type="button" class="setting-opt-btn" id="s-timer-hide" onclick="setTimerVisibilityUI(false)">Hide</button>
                 </div>
             </div>
 
             <label class="cloud-opt"><input type="checkbox" id="cloud-bots"><span data-hi="ऑनलाइन बॉट सलाह लें (बॉट के पत्ते और खेल का विवरण सर्वर पर भेजता है)">Use online bot advice (sends bot hands and game context to the server)</span></label>
             <!-- Language & Extra Tools -->
-            <div style="display:flex; gap:8px;">
-                <button type="button" class="menu-btn" onclick="toggleLanguage(); syncSettingsModalUI();" style="flex:1; padding:7px 10px; font-size:0.74rem; justify-content:center;">
-                    <span id="settings-lang-btn-text">🌐 हिन्दी / English</span>
+            <div class="setting-tools">
+                <button type="button" class="menu-btn" onclick="toggleLanguage(); syncSettingsModalUI();">
+                    <span id="settings-lang-btn-text">हिन्दी / English</span>
                 </button>
-                <button type="button" id="open-tracker" class="menu-btn" onclick="ui.toggleTrackerDrawer(); closeSettingsModal();" style="flex:1; padding:7px 10px; font-size:0.74rem; justify-content:center;">
-                    <span>🃏 Card Tracker</span>
+                <button type="button" id="open-tracker" class="menu-btn" onclick="ui.toggleTrackerDrawer(); closeSettingsModal();">
+                    <span>Card tracker</span>
                 </button>
-                <button type="button" class="menu-btn" onclick="toggleFullscreen()" style="padding:7px 12px; font-size:0.78rem; justify-content:center;" title="Fullscreen" aria-label="Toggle fullscreen">
+                <button type="button" class="menu-btn" onclick="toggleFullscreen()" title="Fullscreen" aria-label="Toggle fullscreen">
                     <span>⛶</span>
                 </button>
             </div>
         </div>
 
-        <button type="button" class="menu-btn primary-gold" style="width:100%; justify-content:center; margin-top:14px; padding:9px;" onclick="closeSettingsModal()">
+        <button type="button" class="menu-btn primary-gold" onclick="closeSettingsModal()">
             Done
         </button>
     </div>
@@ -140,7 +133,7 @@
         <button type="button" id="share-native" class="menu-btn" data-hi="लिंक साझा करें" hidden>Share link</button>
         <input type="text" id="share-link-input" class="share-link-input" readonly aria-label="Room invite link">
         <button type="button" class="menu-btn primary-gold" style="justify-content:center; margin-top:8px;" id="copy-invite-btn" onclick="copyInviteLink()">
-            📋 Copy Invite Link
+            Copy invite link
         </button>
         <button type="button" class="modal-pass-btn" style="margin-top:8px;" id="close-share-btn" onclick="closeShareModal()">
             Close
@@ -149,19 +142,19 @@
 </div>
 
 <!-- ==================== HANDOVER / TRANSFER SEAT MODAL ==================== -->
-<div id="handover-modal" class="modal" style="display:none; max-width:380px;">
+<div id="handover-modal" role="dialog" aria-modal="true" aria-labelledby="handover-title" class="modal" style="display:none; max-width:380px;">
     <div class="share-box">
-        <h2>📲 Hand Over Seat</h2>
+        <h2 id="handover-title">Hand over seat</h2>
         <div class="modal-sub">Pass your cards and seat to a friend next to you:</div>
         <div class="room-badge-large" id="handover-seat-badge">SEAT</div>
         <div id="handover-qrcode-container" style="background:#fff; padding:10px; border-radius:12px; display:inline-block; margin:8px auto; box-shadow:0 6px 20px rgba(0,0,0,0.6);"></div>
         <input type="text" id="handover-link-input" class="share-link-input" readonly aria-label="Seat handover link">
         <div style="display:flex; gap:8px; margin-top:8px;">
             <button type="button" class="menu-btn primary-gold" style="flex:1; justify-content:center; font-size:0.75rem;" onclick="copyHandoverLink()">
-                📋 Copy Link
+                Copy link
             </button>
             <button type="button" class="menu-btn" style="flex:1; justify-content:center; font-size:0.75rem; background:#334155; color:#fff;" onclick="leaveSeatToAI()">
-                🤖 Let AI play
+                Let AI play
             </button>
         </div>
         <div id="handover-status-msg" style="font-size:0.75rem; color:#bae6fd; margin-top:8px; display:none; background:rgba(30,41,59,0.8); padding:6px 10px; border-radius:8px; border:1px solid #38bdf8;"></div>
@@ -172,13 +165,13 @@
 </div>
 
 <!-- ==================== TAKEOVER CONFIRMATION MODAL ==================== -->
-<div id="takeover-confirm-modal" class="custom-partner-modal" style="display:none;">
+<div id="takeover-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="takeover-confirm-title" class="custom-partner-modal" style="display:none;">
     <div class="custom-partner-modal-box">
         <div style="font-size:2.2rem; margin-bottom:4px;">📲</div>
-        <h3>Seat Takeover</h3>
+        <h3 id="takeover-confirm-title">Seat Takeover</h3>
         <p id="takeover-confirm-text" class="custom-partner-sub"></p>
         <div style="display:flex; gap:10px; margin-top:14px;">
-            <button type="button" class="menu-btn primary-gold" id="takeover-confirm-btn" style="flex:1; justify-content:center;">🎮 Take Over Seat</button>
+            <button type="button" class="menu-btn primary-gold" id="takeover-confirm-btn" style="flex:1; justify-content:center;">Take over seat</button>
             <button type="button" class="modal-pass-btn" onclick="cancelTakeoverPrompt()" style="flex:1; justify-content:center;">Cancel</button>
         </div>
     </div>
@@ -189,7 +182,6 @@
     <header class="club-nav">
         <strong><svg viewBox="0 0 40 34" width="34" fill="currentColor" aria-hidden="true"><path d="M2 7L12 15L20 3L28 15L38 7L33 26H7ZM8 29H32V32H8Z"/><circle cx="2" cy="5" r="2"/><circle cx="38" cy="5" r="2"/><circle cx="20" cy="2" r="2"/></svg> Royal Casino</strong>
         <button aria-label="How to play" onclick="document.getElementById('rules').showModal()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3q-1 .4-1 2m0 2v1"/></svg><span data-hi="कैसे खेलें">How to play</span></button>
-        <button aria-label="Career" onclick="openStatsModal()"><svg viewBox="0 0 24 24"><path d="M7 3h10v5q0 6-5 7-5-1-5-7zM7 5H3q0 7 5 7m9-7h4q0 7-5 7m-4 3v5m-5 0h10"/></svg><span data-hi="आँकड़े">Career</span></button>
         <button onclick="openSettingsModal()" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg></button>
     <div class="lang-selector-bar">
         <button type="button" class="lang-pill active" id="lang-pill-en" onclick="setLanguage('en')">English</button>
@@ -294,11 +286,15 @@
     <dialog id="rules" class="club-panel">
       <form method="dialog"><button aria-label="Close">×</button></form>
       <h2 data-hi="कैसे खेलें">How to play</h2>
+      <h3 data-hi="बोली">Bidding</h3>
       <p data-hi="सामने वाला आपका साथी है। पहले चार पत्ते देखकर 16 से 28 की बोली लगाएँ या पास करें। सबसे ऊँची बोली वाला गुप्त तुरुप चुनता है।">Your partner sits opposite you. Bid 16–28 points on your first four cards or pass. The highest bidder chooses a secret trump suit.</p>
+      <h3 data-hi="चाल">Playing a trick</h3>
       <p data-hi="चार और पत्ते मिलने पर आठ चालें खेलें। पहले पत्ते का रंग चलना ज़रूरी है। वह रंग न हो तो तुरुप खोल सकते हैं। खोलने पर तुरुप हो तो वही चलें।">After four more cards, play eight tricks. Follow the led suit if you can. If you can’t, you may reveal trump and must then play a trump if you have one.</p>
       <p data-hi="खुला तुरुप बाकी रंगों को हराता है। वरना पहले रंग का सबसे बड़ा पत्ता जीतता है और अगली चाल चलता है।">The highest revealed trump wins, otherwise the highest card of the led suit wins. The winner leads next.</p>
-      <strong>J › 9 › A › 10 › K › Q › 8 › 7</strong>
+      <h3 data-hi="अंक">Scoring</h3>
+      <div class="rank-guide" aria-label="Card order from high to low"><b>J</b><b>9</b><b>A</b><b>10</b><b>K</b><b>Q</b><b>8</b><b>7</b></div>
       <p data-hi="गुलाम 3 अंक, नौ 2, इक्का और दस 1-1। बाकी शून्य। बोली लगाने वाली टीम को बोली जितने अंक चाहिए।">Jacks score 3, nines 2, aces and tens 1 each. Other cards score 0. The bidding team must reach its target.</p>
+      <h3 data-hi="शाही जोड़ी">Royal pair</h3>
       <p data-hi="एक चाल जीतने और तुरुप खुलने के बाद तुरुप का राजा और रानी दिखाकर लक्ष्य 4 अंक बदलें (16–28)।">After your team wins a trick and trump is revealed, declare a trump K–Q to lower your own target or raise your opponents’ by 4, within 16–28.</p>
     </dialog>
 </div>
@@ -361,7 +357,7 @@
         <div id="lead-suit-watermark"></div>
     </div>
     <!-- Center Trick Metadata Cluster: Trick Pot on top, Live Trick Leader directly below it -->
-    <div id="trick-meta-cluster" class="trick-meta-cluster">
+    <div id="trick-meta-cluster" class="trick-meta-cluster" role="status" aria-atomic="true">
         <div id="trick-pts-pill" class="trick-pts-pill">
             <span id="trick-pts-icon">💰</span>
             <span id="trick-pts-val">Trick: 0 pts</span>
@@ -385,16 +381,16 @@
 <div id="bottom-action-row" class="bottom-action-row">
     <div role="status" id="your-turn-banner"><span>✨ YOUR TURN — Follow Suit</span></div>
     <div class="action-btn-container" id="action-btn-container">
-        <button type="button" id="reveal-btn" class="act-btn" onclick="ui.onAskRevealClick()">🔓 Reveal Trump</button>
-        <button type="button" id="pair-btn" class="act-btn" onclick="ui.onDeclarePairClick()">👑 Declare K-Q Pair</button>
-        <button type="button" id="reshuffle-btn" class="act-btn" onclick="ui.onReshuffleClick()">🔄 0 Pts Reshuffle</button>
+        <button type="button" id="reveal-btn" class="act-btn" onclick="ui.onAskRevealClick()">Reveal trump</button>
+        <button type="button" id="pair-btn" class="act-btn" onclick="ui.onDeclarePairClick()">Declare K–Q pair</button>
+        <button type="button" id="reshuffle-btn" class="act-btn" onclick="ui.onReshuffleClick()">Redeal</button>
     </div>
 </div>
 
 <div id="log-modal" role="dialog" aria-modal="true" aria-labelledby="log-modal-title" onclick="if(event.target===this) toggleLogModal()">
     <div class="log-modal-box">
         <div class="log-modal-header">
-            <h3 id="log-modal-title">📜 Game Log & History</h3>
+            <h3 id="log-modal-title">Game history</h3>
             <button type="button" class="log-modal-close" onclick="toggleLogModal()" aria-label="Close game log">✕</button>
         </div>
         <section id="trick-review" hidden></section>
@@ -424,65 +420,22 @@
     <div id="trump-suit-options"></div>
 </div>
 
-<!-- ==================== CAREER STATS & ELO MODAL ==================== -->
-<div id="stats-modal" role="dialog" aria-modal="true" aria-labelledby="stats-modal-title" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:2200; align-items:center; justify-content:center; padding:16px;">
-    <div style="background:rgba(8,20,13,0.96); border:1.5px solid var(--gold-border); border-radius:18px; padding:18px; width:clamp(300px, 92vw, 420px); max-height:85vh; overflow-y:auto; box-shadow:0 16px 40px rgba(0,0,0,0.8); backdrop-filter:blur(14px);">
-        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(229,193,88,0.25); padding-bottom:8px; margin-bottom:12px;">
-            <div style="font-family:'Cinzel',serif; font-size:1.15rem; color:var(--gold-bright); font-weight:900; display:flex; align-items:center; gap:6px;">
-                <span>🏆</span> <span id="stats-modal-title">Career Player Profile</span>
-            </div>
-            <button type="button" class="log-modal-close" onclick="closeStatsModal()" aria-label="Close stats">✕</button>
-        </div>
-        
-        <div style="background:linear-gradient(135deg, rgba(229,193,88,0.18), rgba(0,0,0,0.5)); border:1px solid rgba(229,193,88,0.45); border-radius:12px; padding:12px; margin-bottom:14px; text-align:center;">
-            <div style="font-size:0.68rem; color:#94a3b8; text-transform:uppercase; letter-spacing:1.5px;">Current Skill Rating</div>
-            <div id="stats-elo-num" style="font-size:2.2rem; font-family:'Cinzel',serif; font-weight:900; color:var(--gold-bright); text-shadow:0 0 16px rgba(229,193,88,0.5);">1200</div>
-            <div id="stats-rank-title" style="display:inline-block; font-size:0.75rem; font-weight:800; padding:2px 10px; border-radius:12px; background:rgba(229,193,88,0.2); border:1px solid var(--gold-primary); color:var(--gold-bright); margin-top:2px;">Club Challenger ♣</div>
-        </div>
-
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px;">
-            <div style="background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:8px 10px; text-align:center;">
-                <div style="font-size:0.65rem; color:#94a3b8; text-transform:uppercase;">Matches Won</div>
-                <div id="stats-matches-won" style="font-size:1.15rem; font-weight:800; color:#86efac; margin-top:2px;">0 / 0</div>
-                <div id="stats-win-rate" style="font-size:0.65rem; color:#94a3b8;">Win Rate: 0%</div>
-            </div>
-            <div style="background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:8px 10px; text-align:center;">
-                <div style="font-size:0.65rem; color:#94a3b8; text-transform:uppercase;">Win Streak</div>
-                <div id="stats-current-streak" style="font-size:1.15rem; font-weight:800; color:var(--gold-bright); margin-top:2px;">0 🔥</div>
-                <div id="stats-best-streak" style="font-size:0.65rem; color:#94a3b8;">Best: 0</div>
-            </div>
-            <div style="background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:8px 10px; text-align:center;">
-                <div style="font-size:0.65rem; color:#94a3b8; text-transform:uppercase;">Contracts Made</div>
-                <div id="stats-contracts-made" style="font-size:1.15rem; font-weight:800; color:#38bdf8; margin-top:2px;">0 / 0</div>
-                <div id="stats-contracts-rate" style="font-size:0.65rem; color:#94a3b8;">Success: 0%</div>
-            </div>
-            <div style="background:rgba(0,0,0,0.4); border:1px solid rgba(255,255,255,0.1); border-radius:10px; padding:8px 10px; text-align:center;">
-                <div style="font-size:0.65rem; color:#94a3b8; text-transform:uppercase;">Total Trick Pts</div>
-                <div id="stats-total-pts" style="font-size:1.15rem; font-weight:800; color:#fca5a5; margin-top:2px;">0</div>
-                <div id="stats-pairs-declared" style="font-size:0.65rem; color:#94a3b8;">K-Q Pairs: 0</div>
-            </div>
-        </div>
-
-        <button type="button" class="menu-btn primary-gold" style="justify-content:center;" onclick="closeStatsModal()">Close Profile</button>
-    </div>
-</div>
-
-<div id="end-modal" class="modal" style="z-index:2200; text-align:center;">
+<div id="end-modal" role="dialog" aria-modal="true" aria-labelledby="end-title" class="modal" style="z-index:2200; text-align:center;">
     <div id="end-icon" style="font-size:clamp(2.5rem, 5.5vh, 3.4rem); margin-bottom:4px;">🎉</div>
     <h2 id="end-title" style="font-size:clamp(1.15rem, 2.5vh, 1.45rem); margin-bottom:6px;">YOU & YOUR PARTNER WON!</h2>
     <div id="end-text" style="font-size:clamp(0.78rem, 1.6vh, 0.88rem); line-height:1.45; color:#e2e8f0; margin:8px 0 14px 0;"></div>
-    <button type="button" id="toggle-tactical-card-btn" class="trc-toggle-btn" onclick="ui.toggleTacticalReportCard()">
-        <span id="trc-toggle-label">🧠 View AI Tactical Analysis</span>
+    <button type="button" id="toggle-tactical-card-btn" aria-controls="end-coach-box" aria-expanded="false" class="trc-toggle-btn" onclick="ui.toggleTacticalReportCard()">
+        <span id="trc-toggle-label">View tactical analysis</span>
         <span id="trc-toggle-arrow">▾</span>
     </button>
     <div id="end-coach-box" class="tactical-report-card" style="display:none;">
         <!-- Header: AI Grandmaster Coach & Glowing Grade Badge -->
         <div class="trc-header">
             <div class="trc-title-group">
-                <span class="trc-icon">🧠</span>
+                <span class="trc-icon">♠</span>
                 <div>
-                    <div id="end-coach-title" class="trc-main-title">AI Tactical Report Card</div>
-                    <div class="trc-subtitle">Grandmaster Telemetry & Counterfactual Audit</div>
+                    <div id="end-coach-title" class="trc-main-title">Round analysis</div>
+                    <div class="trc-subtitle">Bidding, key plays and teamwork</div>
                 </div>
             </div>
             <div id="end-coach-grade-badge" class="trc-grade-badge">--</div>
@@ -491,7 +444,7 @@
         <!-- Section 1: Phase 1 4-Card Bidding Audit -->
         <div class="trc-section" id="trc-bidding-section">
             <div class="trc-section-header">
-                <span class="trc-sec-title">PHASE 1: BIDDING AUDIT</span>
+                <span class="trc-sec-title">Opening bid</span>
                 <span id="trc-bidding-pill" class="trc-pill pill-optimal">--</span>
             </div>
             <div id="trc-bidding-cards" class="trc-cards-row"></div>
@@ -501,17 +454,17 @@
         <!-- Section 2: Critical Turning Point Mini-Replay -->
         <div class="trc-section trc-inflection" id="trc-turning-point-section">
             <div class="trc-section-header">
-                <span id="trc-tp-title" class="trc-sec-title">⚡ CRITICAL INFLECTION POINT</span>
+                <span id="trc-tp-title" class="trc-sec-title">Key play</span>
                 <span id="trc-tp-drop-badge" class="trc-pill pill-drop">--</span>
             </div>
             <div class="trc-replay-row">
                 <div class="trc-card-compare">
-                    <span class="trc-card-label">❌ Played:</span>
+                    <span class="trc-card-label">Played</span>
                     <div id="trc-played-card" class="trc-mini-card" style="display:none;"></div>
                 </div>
                 <div class="trc-arrow">➔</div>
                 <div class="trc-card-compare">
-                    <span class="trc-card-label">✅ Optimal:</span>
+                    <span class="trc-card-label">Suggested</span>
                     <div id="trc-optimal-card" class="trc-mini-card" style="display:none;"></div>
                 </div>
             </div>
@@ -541,9 +494,9 @@
 </div>
 
 <!-- ==================== PARTNER CHANGE SELECTION MODAL ==================== -->
-<div id="partner-change-modal" class="custom-partner-modal" style="display:none;">
+<div id="partner-change-modal" role="dialog" aria-modal="true" aria-labelledby="partner-change-title" class="custom-partner-modal" style="display:none;">
     <div class="custom-partner-modal-box">
-        <h3>🤝 Change Partner</h3>
+        <h3 id="partner-change-title">Change partner</h3>
         <p class="custom-partner-sub">Select who you want to pair up with. An invite will be sent to them to accept or reject:</p>
         <div id="partner-candidates-list" class="partner-candidates-list"></div>
         <button type="button" class="modal-pass-btn" style="margin-top:8px; width:100%;" onclick="closePartnerChangeModal()">Keep Current Partner</button>
@@ -551,10 +504,10 @@
 </div>
 
 <!-- ==================== INCOMING PARTNER REQUEST MODAL ==================== -->
-<div id="partner-request-incoming-modal" class="custom-partner-modal" style="display:none;">
+<div id="partner-request-incoming-modal" role="dialog" aria-modal="true" aria-labelledby="partner-request-incoming-title" class="custom-partner-modal" style="display:none;">
     <div class="custom-partner-modal-box">
         <div style="font-size:2rem; margin-bottom:4px;">🤝</div>
-        <h3>Partner Request!</h3>
+        <h3 id="partner-request-incoming-title">Partner Request!</h3>
         <p id="partner-request-incoming-text" class="custom-partner-sub"></p>
         <div style="display:flex; gap:10px; margin-top:14px;">
             <button type="button" class="menu-btn primary-gold" id="partner-accept-btn" style="flex:1; justify-content:center;">✅ Accept</button>
@@ -564,10 +517,10 @@
 </div>
 
 <!-- ==================== PARTNER REQUEST REJECTED MODAL ==================== -->
-<div id="partner-rejected-modal" class="custom-partner-modal" style="display:none;">
+<div id="partner-rejected-modal" role="dialog" aria-modal="true" aria-labelledby="partner-rejected-title" class="custom-partner-modal" style="display:none;">
     <div class="custom-partner-modal-box">
         <div style="font-size:2rem; margin-bottom:4px; color:#ef4444;">❌</div>
-        <h3>Request Declined</h3>
+        <h3 id="partner-rejected-title">Request Declined</h3>
         <p id="partner-rejected-text" class="custom-partner-sub"></p>
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:14px;">
             <button type="button" class="menu-btn primary-gold" id="partner-retry-btn" style="justify-content:center;">🔁 Ask Again</button>
@@ -616,11 +569,11 @@
         var game = null;
         var ui = null;
     </script>
-    <script type="module" src="src/main.js?v=4.3.0"></script>
+    <script type="module" src="src/main.js?v=4.6.0"></script>
 <!-- ==================== HONOR TRACKER DRAWER ==================== -->
 <div id="tracker-drawer">
     <div class="tracker-header">
-        <div class="tracker-title">🃏 <span id="tracker-drawer-title">CARDS PLAYED & REMAINING</span></div>
+        <div class="tracker-title"><span id="tracker-drawer-title">CARDS PLAYED & REMAINING</span></div>
         <button type="button" class="tracker-close-btn" onclick="ui.toggleTrackerDrawer()" aria-label="Close card tracker">✕</button>
     </div>
     <div class="tracker-summary-bar">

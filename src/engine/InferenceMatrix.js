@@ -159,6 +159,15 @@ export class InferenceMatrix {
         }
         simHands[mySeat] = [...safeHand];
         const others = [0, 1, 2, 3].filter(s => s !== mySeat);
+        // Before anyone shows a void, a uniform shuffle and split is enough.
+        if (others.every(s => !Object.values(this.voidInSuit[s]).some(Boolean))) {
+            let offset = 0;
+            for (const s of others) {
+                simHands[s] = unseen.slice(offset, offset + safeCounts[s]);
+                offset += safeCounts[s];
+            }
+            return offset === unseen.length ? simHands : null;
+        }
         // Randomized bipartite matching. Reassign earlier cards along an
         // augmenting path instead of silently violating a demonstrated void.
         const slots = others.flatMap(seat => Array(safeCounts[seat]).fill(seat));

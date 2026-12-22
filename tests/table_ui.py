@@ -40,10 +40,25 @@ def check_table(page):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("https://**", lambda route: route.abort())
     page.goto(f"http://127.0.0.1:{server.server_port}/")
+    settings = page.locator('.club-nav [aria-label="Settings"]')
+    settings.click()
+    assert page.locator('#settings-modal [aria-pressed=true]').count() == 4
+    page.locator('#s-diff-hard').click()
+    assert page.locator('#s-diff-hard').get_attribute('aria-pressed') == 'true'
+    page.locator('#s-diff-medium').click()
+    page.keyboard.press('Escape')
+    assert settings.evaluate('el => document.activeElement === el')
     page.locator("#btn-host-title").click()
     assert page.locator("#join-error").is_visible()
     assert page.locator(".solo").is_enabled()
+    page.evaluate("""() => {
+        localStorage.setItem('twenty_eight_career_stats', '{"gamesPlayed":9}');
+        localStorage.setItem('28_display_name', 'Test player');
+    }""")
     page.reload()
+    assert page.evaluate("localStorage.getItem('twenty_eight_career_stats') === null")
+    assert page.locator('#player-name-input').input_value() == 'Test player'
+    assert page.locator('#stats-icon-btn,#stats-modal,[aria-label="Career"]').count() == 0
     # Render a local room without starting a signaling connection.
     page.evaluate("""async () => {
         const {renderLobbyRoster} = await import('/src/net/network.js');
@@ -155,6 +170,24 @@ def check_table(page):
     page.locator('#resume-seat').click()
     assert page.evaluate("!autoPlaySeats[mySeat]")
     assert not page.locator('#afk-resume-banner').is_visible()
+    # A change of leader must move all highlights, including the local tag.
+    page.evaluate("""() => {
+        ui.stopTurnTimer();
+        game.leadSuit = '♠';
+        game.trickCards = [{player:0,card:{suit:'♠',rank:'7',value:0,power:1}}];
+        ui.renderStaticBoard();
+        ui.syncTable();
+    }""")
+    assert page.locator('#my-compass-role[data-trick-leader=home]').count() == 1
+    assert 'Leading' in page.locator('#trick-winner-pill').text_content()
+    page.evaluate("""() => {
+        game.trickCards.push({player:1,card:{suit:'♠',rank:'9',value:2,power:7}});
+        ui.renderStaticBoard();
+        ui.syncTable();
+    }""")
+    assert not page.locator('#my-compass-role[data-trick-leader]').count()
+    assert page.locator('#player-right .player-badge[data-trick-leader=away]').count() == 1
+    assert page.locator('.trick-card[data-trick-leader=away]').count() == 1
     # Stage four public plays and a turn prompt together. Neither the
     # prompt nor the trick summary should obscure any table card.
     page.evaluate("""() => {
@@ -166,6 +199,9 @@ def check_table(page):
         ui.renderStaticBoard();
         ui.syncTable();
     }""")
+    assert 'Won' in page.locator('#trick-winner-pill').text_content()
+    assert page.locator('.trick-card[data-trick-leader]').count() == 1
+    assert page.locator('#top-hud [data-trick-leader=away]').count() == 1
     page.wait_for_timeout(750)
     for w, h in SIZES + [(568,320),(375,667),(1280,720),(1366,768)]:
         page.set_viewport_size({"width":w,"height":h})
@@ -181,9 +217,11 @@ def check_table(page):
         }""")
         assert not collisions, (w,h,collisions)
     page.set_viewport_size({"width":390,"height":844})
-    for name in ("settings", "stats", "log"):
+    for name in ("settings", "log"):
         page.locator(f"#{name}-icon-btn").click()
         page.locator(f"#{name}-modal .log-modal-close").first.click()
+    page.evaluate("game.trickCards = []; ui.renderStaticBoard(); ui.syncTable()")
+    assert page.locator('[data-trick-leader]').count() == 0
     page.emulate_media(reduced_motion="reduce")
     page.evaluate("ui.playTrumpRevealAnimation('♦')")
     assert "Diamonds" in page.locator("#dramatic-reveal").inner_text()

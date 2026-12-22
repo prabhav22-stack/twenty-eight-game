@@ -132,7 +132,7 @@ body::before {
 @media (max-width: 600px) {
     .pill-dir-full { display: none; }
     .pill-dir-short { display: inline; }
-    #stats-btn-text, #log-btn-text, #settings-btn-text, #exit-btn-text { display: none !important; }
+    #log-btn-text, #settings-btn-text, #exit-btn-text { display: none !important; }
     .bar-icon-btn { padding: 3px 5px !important; font-size: 0.72rem !important; }
     .my-compass-tag, .player-identity-pill { font-size: 0.65rem !important; padding: 2px 8px !important; max-width: max-content !important; }
 }

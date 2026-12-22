@@ -81,15 +81,6 @@ import {
 } from './ui/AudioHaptics.js';
 
 import {
-    getCareerStats,
-    saveCareerStats,
-    getEloRankTitle,
-    recordMatchInCareer,
-    openStatsModal,
-    closeStatsModal
-} from './ui/stats.js';
-
-import {
     I18N,
     currentLang,
     setLanguage,
@@ -144,9 +135,9 @@ function initVanillaTilt() {
 function triggerVictoryConfetti() {
     if (typeof confetti !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     try {
-        const casinoColors = ['#e5c158', '#ffd700', '#22c55e', '#38bdf8', '#ffffff', '#ef4444'];
+        const casinoColors = ['#d19c50', '#ffe4a7', '#76dfc7', '#fff9e8'];
         confetti({
-            particleCount: 85,
+            particleCount: 50,
             spread: 70,
             origin: { y: 0.6 },
             colors: casinoColors
@@ -155,14 +146,14 @@ function triggerVictoryConfetti() {
             if (typeof confetti !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
             try {
                 confetti({
-                    particleCount: 55,
+                    particleCount: 32,
                     angle: 60,
                     spread: 55,
                     origin: { x: 0.05, y: 0.7 },
                     colors: casinoColors
                 });
                 confetti({
-                    particleCount: 55,
+                    particleCount: 32,
                     angle: 120,
                     spread: 55,
                     origin: { x: 0.95, y: 0.7 },
@@ -255,8 +246,6 @@ window.triggerHaptic = triggerHaptic;
 window.openSettingsModal = openSettingsModal;
 window.closeSettingsModal = closeSettingsModal;
 window.syncSettingsModalUI = syncSettingsModalUI;
-window.openStatsModal = openStatsModal;
-window.closeStatsModal = closeStatsModal;
 window.openShareModal = openShareModal;
 window.closeShareModal = closeShareModal;
 window.copyInviteLink = copyInviteLink;
@@ -317,8 +306,41 @@ if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && 'servic
     });
 }
 
+// Keep keyboard navigation inside blocking overlays, then return to the
+// control that opened them. The bid picker leaves the table tools accessible.
+function setupDialogFocus() {
+    for (const dialog of document.querySelectorAll('[aria-modal="true"]')) {
+        const controls = () => [...dialog.querySelectorAll('button:enabled, input:enabled, a[href]')]
+            .filter(el => el.getClientRects().length);
+        let opener;
+        let visible = false;
+        new MutationObserver(() => {
+            const open = !!dialog.getClientRects().length;
+            if (visible === open) return;
+            visible = open;
+            if (open) {
+                opener = document.activeElement;
+                controls()[0]?.focus({preventScroll:true});
+            } else if (opener?.isConnected && opener.getClientRects().length) {
+                opener.focus({preventScroll:true});
+            }
+        }).observe(dialog, {attributes:true, attributeFilter:['style', 'hidden']});
+        dialog.addEventListener('keydown', event => {
+            if (event.key !== 'Tab') return;
+            const items = controls();
+            const first = items[0], last = items.at(-1);
+            if (!first || document.activeElement !== (event.shiftKey ? first : last)) return;
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus();
+        });
+    }
+}
+
 // App Initialization
 function initApp() {
+    // Old profiles are local to each browser. Remove only the retired feature's data.
+    try { localStorage.removeItem('twenty_eight_career_stats'); } catch {}
+    setupDialogFocus();
     const cloud = document.getElementById('cloud-bots');
     try { cloud.checked = localStorage.getItem('28_cloud_bots') === 'true'; } catch {}
     window.cloudBots = cloud.checked;

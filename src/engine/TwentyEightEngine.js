@@ -7,7 +7,6 @@ import { ISMCTS } from './ISMCTS.js';
 import { TwentyEightDDS, DDS_SUITS, DDS_RANKS, DDS_RANK_VALUES, DDS_RANK_POWERS, DDS_SUIT_MASKS } from '../dds/TwentyEightDDS.js';
 import { playSound } from '../ui/AudioHaptics.js';
 import { currentLang } from '../ui/i18n.js';
-import { recordMatchInCareer, recordPairDeclaredInCareer } from '../ui/stats.js';
 import { broadcastNetMessage } from '../net/network.js';
 
 const COMPASS_FULL = ['South', 'East', 'North', 'West'];
@@ -453,7 +452,8 @@ export class TwentyEightEngine {
                     if (valids.includes(brainRes.chosenAction.cardIndex)) {
                         this.lastBotBehavior = brainRes.humanBehavior;
                         return {
-                            reveal: Boolean(brainRes.chosenAction.revealTrump && this.canRevealTrump(pIndex)),
+                            reveal: Boolean(brainRes.chosenAction.revealTrump && this.canRevealTrump(pIndex)
+                                && this._getCurrentTrickWinner()?.player !== (pIndex + 2) % 4),
                             index: brainRes.chosenAction.cardIndex,
                             behavior: brainRes.humanBehavior
                         };
@@ -466,76 +466,47 @@ export class TwentyEightEngine {
         return this.getAIPlay();
     }
 
-    getAIBid() {
-        let pIndex = this.currentTurn;
-        let partnerIndex = (pIndex + 2) % 4;
-        let hand = this.players[pIndex];
-        if (!hand || hand.length === 0) return 'Pass';
-        const diff = (typeof currentDifficulty !== 'undefined' && currentDifficulty) ? currentDifficulty : 'medium';
-
-        let suitCounts = {'♥':0, '♦':0, '♣':0, '♠':0};
-        let suitJacks = {'♥':0, '♦':0, '♣':0, '♠':0};
-        let suitNines = {'♥':0, '♦':0, '♣':0, '♠':0};
-        let totalJacks = 0;
-
-        hand.forEach(c => {
-            suitCounts[c.suit]++;
-            if (c.rank === 'J') { suitJacks[c.suit] = 1; totalJacks++; }
-            if (c.rank === '9') suitNines[c.suit] = 1;
+    // Only the opening hand is available at auction time. Evaluate the
+    // same candidate suits for both the bid limit and the actual selection.
+    evaluateOpening(hand) {
+        const suits = [...new Set(hand.map(c => c.suit))];
+        const long = suits.filter(s => hand.filter(c => c.suit === s).length >= 2);
+        const options = long.length ? long : suits;
+        const plans = options.map(suit => {
+            const trumps = hand.filter(c => c.suit === suit);
+            const has = rank => trumps.some(c => c.rank === rank);
+            const sideJacks = hand.filter(c => c.suit !== suit && c.rank === 'J').length;
+            const support = hand.filter(c => c.suit !== suit && ['9', 'A'].includes(c.rank)).length;
+            const controls = (has('J') ? 3.5 : 0) + (has('9') ? 2 : 0)
+                + (has('J') && has('9') ? 1 : 0) + (has('A') ? 0.6 : 0);
+            const strength = 12 + trumps.length * 1.5 + controls + sideJacks * 2 + support * 0.5
+                + (has('K') && has('Q') ? 0.6 : 0) - (long.length ? 0 : 2);
+            return { suit, strength, power: trumps.reduce((sum, c) => sum + c.power, 0) };
         });
+        return plans.sort((a,b) => b.strength - a.strength || b.power - a.power)[0];
+    }
 
-        // Expected Value (EV) 4-Card Bidding Formula:
-        // BidEV = 12 + (TrumpLength * 1.8) + (HasTrumpJack * 3.5) + (HasTrumpNine * 2.5) + (SideJacks * 2.0)
-        let bestSuit = this.suits[0];
-        let bestEV = -1;
+    isOpponentBot(seat) {
+        const human = globalThis.mySeat;
+        const home = Number.isInteger(human) && human >= 0 && human < 4 ? human : 0;
+        return seat % 2 !== home % 2;
+    }
 
-        for (let s of this.suits) {
-            let trumpLen = suitCounts[s];
-            let hasTrumpJ = suitJacks[s];
-            let hasTrump9 = suitNines[s];
-            let sideJacks = totalJacks - hasTrumpJ;
-            let sideAces = hand.filter(c => c.suit !== s && c.rank === 'A').length;
+    getAIBid() {
+        const seat = this.currentTurn;
+        const hand = this.players[seat];
+        if (!hand?.length || this.highestBidder === (seat + 2) % 4) return 'Pass';
+        if (this.highestBidder === -1 && this.passCount === 3) return 16;
+        const diff = globalThis.currentDifficulty || 'medium';
+        if (diff === 'easy' && this.isOpponentBot(seat)) return 'Pass';
 
-            let ev = 12 + (trumpLen * 1.8) + (hasTrumpJ * 3.5) + (hasTrump9 * 2.5) + (sideJacks * 2.0) + (sideAces * 0.8);
-
-            // Penalty for scattered 1-1-1-1 distribution (lacks concentrated trump power)
-            let isScattered = Object.values(suitCounts).every(cnt => cnt <= 1);
-            if (isScattered) ev -= 3.0;
-
-            if (ev > bestEV) {
-                bestEV = ev;
-                bestSuit = s;
-            }
-        }
-
-        // Partner Support & Signaling:
-        if (this.highestBidder === partnerIndex) {
-            // Partner already holds a firm bid (>=16). Support partner by passing!
-            return 'Pass';
-        }
-
-        let isEnemy = (pIndex === 1 || pIndex === 3);
-        if (diff === 'easy' && isEnemy) {
-            if (this.highestBidder === -1 && this.passCount === 3) return 16;
-            return 'Pass';
-        }
-
-        // Four cards provide incomplete evidence. Discount unsupported
-        // length and single honors before committing the partnership.
-        let maxWilling = Math.floor(14 + (bestEV - 14) * 0.75);
-        if (!suitJacks[bestSuit] && !suitNines[bestSuit]) maxWilling -= 1;
-        if (diff === 'medium') {
-            maxWilling = Math.min(19, maxWilling - 1);
-        }
-
-        maxWilling = Math.min(24, maxWilling);
-
-        let aiBid = 'Pass';
-        if (this.currentBid < maxWilling) {
-            aiBid = Math.max(16, this.currentBid + 1);
-        }
-        if (this.highestBidder === -1 && this.passCount === 3) aiBid = 16;
-        return aiBid;
+        // Leave room for an unhelpful second deal, particularly when the
+        // next bid doubles the game points at stake.
+        const { strength } = this.evaluateOpening(hand);
+        const limit = Math.min(diff === 'hard' ? 23 : 21,
+            Math.floor(16 + (strength - 16) * 0.7 + (diff === 'hard' ? 0.4 : 0)));
+        const next = Math.max(16, this.currentBid + 1);
+        return next <= limit ? next : 'Pass';
     }
 
     getAvailableSuits(pIndex) { return [...new Set(this.players[pIndex].map(c => c.suit))]; }
@@ -590,29 +561,8 @@ export class TwentyEightEngine {
     }
 
     getAITrump() {
-        let pIndex = this.highestBidder;
-        let hand = (pIndex >= 0 && pIndex < 4) ? this.players[pIndex] : null;
-        if (!hand || hand.length === 0) return this.suits[0];
-        let suitScores = {'♥':0, '♦':0, '♣':0, '♠':0};
-        let suitLengths = {'♥':0, '♦':0, '♣':0, '♠':0};
-        hand.forEach(c => {
-            suitScores[c.suit] += c.power + (c.value * 2);
-            suitLengths[c.suit]++;
-        });
-        let avail = this.getAvailableSuits(pIndex);
-        if (!avail || avail.length === 0) return this.suits[0];
-
-        // Rule 3 (Single-Trump Trap Avoidance): Avoid picking a 1-card suit if multi-card suit exists
-        let multiCardSuits = avail.filter(s => suitLengths[s] >= 2);
-        let candidates = multiCardSuits.length > 0 ? multiCardSuits : avail;
-
-        let bestSuit = candidates[0];
-        let bestScore = -1;
-        for (let s of candidates) {
-            let score = (suitLengths[s] * 12) + suitScores[s];
-            if (score > bestScore) { bestScore = score; bestSuit = s; }
-        }
-        return bestSuit;
+        const hand = this.players[this.highestBidder];
+        return hand?.length ? this.evaluateOpening(hand).suit : this.suits[0];
     }
 
     hasPair(pIndex) {
@@ -658,16 +608,12 @@ export class TwentyEightEngine {
             this.log(`👑 Player ${pIndex} declared Royal K-Q Pair! Target raised from ${oldBid} to ${this.currentBid} (+${diff} pts).`);
         }
         this.lastPairDeclaration = { player: pIndex, team, oldBid, newBid: this.currentBid, suit: this.trumpSuit };
-        const humanSeatIdx = (typeof mySeat !== 'undefined' && mySeat !== 99 && mySeat >= 0 && mySeat < 4) ? mySeat : 0;
-        if (pIndex === humanSeatIdx) {
-            try { recordPairDeclaredInCareer(); } catch (e) {}
-        }
     }
 
     canRevealTrump(pIndex) {
         if (this.trumpRevealed) return false;
         // Secret trump must have been chosen by bidder (direct suit or hidden trump in multiplayer)
-        if (!this.trumpSuit && !this.hasHiddenTrump && !this.trumpSet) return false;
+        if (!this.trumpSet && !this.hasHiddenTrump && !this.trumpSuit) return false;
         if (this.phase !== 'PLAYING') return false;
         if (this.currentTurn !== pIndex) return false;
         // The player starting the hand can NEVER open the trump:
@@ -804,7 +750,7 @@ export class TwentyEightEngine {
 
         // Difficulty adjustment for offline/local AI fallback
         const diff = (typeof currentDifficulty !== 'undefined' && currentDifficulty) ? currentDifficulty : 'medium';
-        let isEnemy = (pIndex === 1 || pIndex === 3);
+        const isEnemy = this.isOpponentBot(pIndex);
         if (diff === 'easy' && isEnemy) {
             let validIndices = this.getValidPlayIndices(pIndex);
             if (validIndices.length === 0) validIndices = hand.map((_, i) => i);
@@ -820,30 +766,25 @@ export class TwentyEightEngine {
         }
 
         let knownTrumpSuit = (this.trumpRevealed || pIndex === this.highestBidder) ? this.trumpSuit : null;
-        if (this.canRevealTrump(pIndex)) {
-            const winner = this._getCurrentTrickWinner();
-            const points = this._countPointsInTrick();
-            const canCut = !knownTrumpSuit || hand.some(c => c.suit === knownTrumpSuit);
-            if (winner.player !== partnerIndex && canCut &&
-                (points > 0 || hand.length <= 2 || hand.every(c => c.value > 0))) {
-                // Selection is deferred until the suit becomes public.
-                return { reveal: true, index: 0 };
-            }
-        }
-
-        let validIndices = this.getValidPlayIndices(pIndex);
-        if (validIndices.length === 0) validIndices = hand.map((_, i) => i);
-        if (validIndices.length === 1) return { reveal: false, index: validIndices[0] };
+        const winningPlay = this._getCurrentTrickWinner();
+        const isLastPlayer = this.trickCards.length === 3;
+        const isPartnerWinning = winningPlay?.player === partnerIndex;
+        const canReveal = this.canRevealTrump(pIndex) && !isPartnerWinning &&
+            (!knownTrumpSuit || hand.some(c => c.suit === knownTrumpSuit));
+        const validIndices = this.getValidPlayIndices(pIndex);
+        if (!canReveal && validIndices.length === 1) return { reveal: false, index: validIndices[0] };
 
         const discardCost = (idx) => {
             let c = hand[idx];
             let isTrump = (knownTrumpSuit && c.suit === knownTrumpSuit) ? 1 : 0;
             return (isTrump * 50) + (c.value * 10) + c.power;
         };
-        const dumpCost = discardCost; // Explicitly define dumpCost alias
 
         try {
-            let bestIdx = ISMCTS.selectBestPlay({
+            const decision = ISMCTS.selectBestPlay({
+                canReveal,
+                bidderPlays: knownTrumpSuit ? [] : this.roundTricks.flatMap(t =>
+                    (t.plays || []).filter(p => p.player === this.highestBidder).map(p => p.card)),
                 hand: hand,
                 validIndices: validIndices,
                 trickCards: this.trickCards,
@@ -859,18 +800,17 @@ export class TwentyEightEngine {
                 highestBidder: this.highestBidder,
                 difficulty: diff
             });
-            if (bestIdx !== undefined && bestIdx !== null && validIndices.includes(bestIdx)) {
-                return { reveal: false, index: bestIdx };
+            if (decision && (decision.reveal ? canReveal : validIndices.includes(decision.index))) {
+                return decision;
             }
         } catch (mctsErr) {
             console.warn("ISMCTS evaluation error, executing tactical fallback:", mctsErr);
         }
 
-        // Tactical Rule-based Fallback (safe with defined discardCost/dumpCost)
-        let winningPlay = this._getCurrentTrickWinner();
-        let isLastPlayer = (this.trickCards.length === 3);
-        let isPartnerWinning = (winningPlay && winningPlay.player === partnerIndex);
-
+        // Incomplete public histories can prevent a consistent sample.
+        if (canReveal && (this._countPointsInTrick() > 0 || hand.length <= 2)) {
+            return { reveal: true, index: 0 };
+        }
         if (isPartnerWinning) {
             let partnerSafe = isLastPlayer || (winningPlay.card && this._isCardHighestRemaining(winningPlay.card));
             if (partnerSafe) {
@@ -882,7 +822,7 @@ export class TwentyEightEngine {
                 });
                 return { reveal: false, index: smearCandidates[0] };
             }
-            validIndices.sort((a, b) => dumpCost(a) - dumpCost(b));
+            validIndices.sort((a, b) => discardCost(a) - discardCost(b));
             return { reveal: false, index: validIndices[0] };
         } else {
             let winningIndices = validIndices.filter(i => {
@@ -907,7 +847,7 @@ export class TwentyEightEngine {
                 }
             }
 
-            validIndices.sort((a, b) => dumpCost(a) - dumpCost(b));
+            validIndices.sort((a, b) => discardCost(a) - discardCost(b));
             return { reveal: false, index: validIndices[0] };
         }
     }
@@ -1562,20 +1502,6 @@ export class TwentyEightEngine {
             if (bidTeam === 1) this.t1GamePts += this.gamePointsWon; else this.t2GamePts += this.gamePointsWon;
         } else {
             if (bidTeam === 1) this.t1GamePts -= this.gamePointsWon; else this.t2GamePts -= this.gamePointsWon;
-        }
-
-        // Record career stats for the local human player's team (skip spectators)
-        if (typeof mySeat === 'undefined' || mySeat !== 99) {
-            try {
-                let myTeam = (typeof mySeat !== 'undefined' && (mySeat === 1 || mySeat === 3)) ? 2 : 1;
-                let isHumanWin = (bidTeam === myTeam && this.roundSuccess) || (bidTeam !== myTeam && !this.roundSuccess);
-                let humanBidder = (bidTeam === myTeam);
-                let myTrickPts = (myTeam === 1) ? this.t1TrickPts : this.t2TrickPts;
-                let diff = (typeof currentDifficulty !== 'undefined') ? currentDifficulty : 'medium';
-                recordMatchInCareer(isHumanWin, humanBidder, this.roundSuccess, this.currentBid, myTrickPts, diff);
-            } catch (statsErr) {
-                console.warn('[calculateRoundScore] Failed to record career stats:', statsErr);
-            }
         }
     }
 
