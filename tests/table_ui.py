@@ -86,6 +86,24 @@ def check_table(page):
     }""")
     page.wait_for_selector("#bid-modal .bid-chip")
     check_spacing(page, "#bid-modal")
+    assert not page.locator("#live-auction").is_visible()
+    assert page.locator("#modal-bid-history-row .bid-seat-badge").count() == 4
+    page.evaluate("""() => {
+        const e = ui.engine;
+        window.savedBids = {currentTurn:e.currentTurn, playerBids:e.playerBids,
+            highestBidder:e.highestBidder, currentBid:e.currentBid};
+        document.querySelector('#bid-modal').style.display = 'none';
+        Object.assign(e, {currentTurn:2, highestBidder:1, currentBid:19,
+            playerBids:[18,19,null,'Pass']});
+        ui.renderStaticBoard();
+    }""")
+    auction = page.locator('#live-auction')
+    assert '19' in auction.locator('.leading').inner_text()
+    assert '18' in auction.locator('.bid-seat-badge').first.inner_text()
+    assert 'Pass' in auction.locator('.passed').inner_text()
+    assert 'Partner' in auction.locator('.on-turn').inner_text()
+    check_spacing(page, '#live-auction')
+    page.evaluate("Object.assign(ui.engine, window.savedBids)")
     # Reproduce a partner winning at 16 and the transition into the next deal.
     page.set_viewport_size({"width": 384, "height": 758})
     page.evaluate("""() => {
@@ -97,6 +115,7 @@ def check_table(page):
         ui.renderStaticBoard();
     }""")
     assert "Partner won the bid" in page.locator("#auction-result").inner_text()
+    assert not auction.is_visible()
     assert not page.locator("#trick-meta-cluster").is_visible()
     assert not page.locator(".floating-seat-bid").count()
     page.evaluate("""() => {

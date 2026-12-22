@@ -340,6 +340,13 @@
     <button type="button" id="resume-seat" onclick="ui.resumeManualControl()">Take over</button>
 </div>
 <div id="board">
+    <section id="live-auction" role="status" aria-atomic="true" hidden>
+        <div class="auction-head">
+            <strong id="auction-high"></strong>
+            <span id="auction-turn"></span>
+        </div>
+        <div class="bid-seat-grid"></div>
+    </section>
     <div id="auction-result" role="status" aria-live="polite" hidden>
         <div><small></small><strong></strong><span></span></div>
         <b></b>
@@ -401,7 +408,7 @@
         <span><span id="bid-high-label"></span> <strong id="current-high-bid"></strong></span>
         <span id="bid-hand-eval"></span>
     </div>
-    <div id="modal-bid-history-row" class="modal-bid-history-row"></div>
+    <div id="modal-bid-history-row" class="modal-bid-history-row bid-seat-grid"></div>
     <button type="button" id="modal-reshuffle-btn" class="modal-reshuffle-btn" style="display:none;" onclick="ui.onReshuffleClick()">🔄 Reshuffle Deck (0 Pts Hand)</button>
     <div id="bid-options" class="bid-options-grid"></div>
     <div class="bid-actions">

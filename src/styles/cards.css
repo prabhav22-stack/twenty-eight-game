@@ -125,18 +125,6 @@
 }
 .modal-partner-box strong { color: #fff; font-size: 0.95rem; }
 
-/* Player Seat Bid Pill */
-.seat-bid-pill {
-    display: inline-block; background: rgba(0,0,0,0.7); border: 1px solid rgba(255,255,255,0.25);
-    padding: 1px 7px; border-radius: 10px; font-size: 0.62rem; font-weight: 800; margin-top: 3px;
-    color: #e2e8f0; box-shadow: 0 2px 8px rgba(0,0,0,0.6);
-}
-.seat-bid-pill.partner {
-    border-color: var(--team1-blue); color: #bae6fd; background: rgba(12, 35, 55, 0.85);
-    box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
-}
-
-
 /* ==================== 1. CARD PHYSICS & DRAG-TO-PLAY ==================== */
 .my-cards-row {
     touch-action: pan-x;

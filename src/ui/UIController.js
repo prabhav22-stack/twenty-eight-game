@@ -218,11 +218,57 @@ export class UIController {
         document.getElementById('t2-header').textContent = spectating ? 'E + W' : hi ? 'विरोधी' : 'Opponents';
     }
 
+    renderBidGrid(container) {
+        const { playerBids, highestBidder, currentBid, currentTurn } = this.engine;
+        const hi = currentLang === 'hi';
+        const seats = this.playerNames.map((name, seat) => {
+            const badge = document.createElement('div');
+            const leading = seat === highestBidder;
+            const bid = leading ? currentBid : playerBids?.[seat];
+            const passed = bid === 'Pass';
+            const active = seat === currentTurn && !passed && !leading;
+            badge.className = 'bid-seat-badge';
+            badge.classList.toggle('leading', leading);
+            badge.classList.toggle('passed', passed);
+            badge.classList.toggle('on-turn', active);
+            const label = document.createElement('span');
+            label.className = 'bid-name';
+            label.textContent = name.length > 9 ? `${COMPASS_SHORT[seat]} · ${name}` : name;
+            badge.title = name;
+            const value = document.createElement('strong');
+            value.className = 'seat-action';
+            const pending = seat === mySeat ? (hi ? 'बारी' : 'Your turn') : (hi ? 'बोली' : 'Bidding');
+            value.textContent = passed ? (hi ? 'पास' : 'Pass') : bid ?? (active ? pending : '—');
+            if (active && bid == null) badge.classList.add('awaiting');
+            badge.append(label, value);
+            return badge;
+        });
+        container.replaceChildren(...seats);
+    }
+
+    renderLiveAuction() {
+        const panel = document.getElementById('live-auction');
+        const { phase, highestBidder, currentBid, currentTurn } = this.engine;
+        panel.hidden = phase !== 'BIDDING';
+        if (panel.hidden) return;
+        const hi = currentLang === 'hi';
+        const leader = this.playerNames[highestBidder];
+        const turn = this.playerNames[currentTurn];
+        document.getElementById('auction-high').textContent = highestBidder < 0
+            ? (hi ? 'न्यूनतम बोली 16' : 'Minimum bid 16')
+            : (hi ? `ऊँची बोली ${currentBid} · ${leader}` : `High bid ${currentBid} · ${leader}`);
+        document.getElementById('auction-turn').textContent = currentTurn === mySeat
+            ? (hi ? 'आपकी बारी' : 'Your turn')
+            : (hi ? `${turn} की बारी` : `${turn} to bid`);
+        this.renderBidGrid(panel.querySelector('.bid-seat-grid'));
+    }
+
     renderAuctionResult() {
         const result = document.getElementById('auction-result');
         const { phase, highestBidder, currentBid } = this.engine;
         const visible = phase === 'SET_TRUMP' && highestBidder >= 0 && highestBidder !== mySeat;
-        document.getElementById('trick-meta-cluster').hidden = phase === 'SET_TRUMP';
+        document.getElementById('trick-meta-cluster').hidden = phase === 'SET_TRUMP' || phase === 'BIDDING';
+        this.renderLiveAuction();
         result.hidden = !visible;
         if (!visible) return;
         const hi = currentLang === 'hi';
@@ -335,7 +381,7 @@ export class UIController {
 
     generateGamePointsHTML(pts) {
         const label = currentLang === 'hi' ? 'गेम अंक' : 'Game points';
-        return `<span title="${label}" aria-label="${label} ${pts}">${pts > 0 ? '+' : ''}${Number(pts)}</span>`;
+        return `<span title="${label}" aria-label="${label} ${pts}"><small>${currentLang === 'hi' ? 'गेम' : 'Game'}</small> ${pts > 0 ? '+' : ''}${Number(pts)}</span>`;
     }
 
     updateNumberAnim(elementId, newValue) {
@@ -766,8 +812,6 @@ export class UIController {
         if (this.engine.phase === 'BIDDING') {
             this.clearTrickWinnerHalo();
             if (winPill) winPill.style.display = 'none';
-            let highStr = this.engine.highestBidder === -1 ? t.minBid : `🎯 High: ${this.engine.currentBid} (${COMPASS_SHORT[this.engine.highestBidder]})`;
-            if (ptsPill) ptsPill.innerHTML = `<span>${highStr}</span>`;
             return;
         }
 
@@ -915,8 +959,8 @@ export class UIController {
                 ? (currentLang === 'hi' ? 'चरण 2 • 4 पत्ते' : 'Phase 2 • Dealing 4 Cards')
                 : (currentLang === 'hi' ? 'चरण 1 • 4 पत्ते' : 'Phase 1 • Dealing 4 Cards');
         } else if (this.engine.phase === 'BIDDING') {
-            if (bidStatusEl) bidStatusEl.innerText = this.engine.highestBidder === -1 ? t.bidding : `BID: ${this.engine.currentBid} (${COMPASS_SHORT[this.engine.highestBidder]})`;
-            if (trumpStatusEl) trumpStatusEl.innerText = t.phase1;
+            if (bidStatusEl) bidStatusEl.textContent = t.bidding;
+            if (trumpStatusEl) trumpStatusEl.textContent = currentLang === 'hi' ? 'पहले 4 पत्ते' : 'First 4 cards';
         } else if (this.engine.highestBidder !== -1) {
             if (bidStatusEl) bidStatusEl.innerText = this.engine.phase === 'SET_TRUMP'
                 ? (currentLang === 'hi' ? 'तुरुप चुनें' : 'Set trump')
@@ -963,20 +1007,8 @@ export class UIController {
             let isCurrent = (actualPlayerIndex === this.engine.currentTurn && this.engine.phase !== 'ROUND_OVER' && !isDealing);
             if (isCurrent) badgeClass += ' active-turn'; 
 
-            const bidderCrown = actualPlayerIndex === this.engine.highestBidder ? '<span class="bidder-mark" title="Bid winner">♛</span>' : '';
+            const bidderCrown = this.engine.phase !== 'BIDDING' && actualPlayerIndex === this.engine.highestBidder ? '<span class="bidder-mark" title="Bid winner">♛</span>' : '';
             let cardCount = (this.engine.players[actualPlayerIndex] || []).length;
-            let partnerIdx = (mySeat === 99) ? 2 : (mySeat + 2) % 4;
-
-            // Partner or player bid badge during bidding phase
-            let bidBadge = '';
-            if (this.engine.phase === 'BIDDING' && this.engine.playerBids && this.engine.playerBids[actualPlayerIndex] !== null && this.engine.playerBids[actualPlayerIndex] !== undefined) {
-                let bVal = this.engine.playerBids[actualPlayerIndex];
-                let isPass = bVal === 'Pass';
-                let isP = (actualPlayerIndex === partnerIdx);
-                let badgeText = isPass ? t.partnerPassed : `${t.bidding} ${bVal}`;
-                bidBadge = `<div class="seat-bid-pill ${isP ? 'partner' : ''}">${isP ? '🤝 ' : ''}${badgeText}</div>`;
-            }
-
             let cardStartIndex = (this.engine.phase === 'DEALING_2') ? 4 : 0;
             let displayedCount = this.isDealingState ? cardStartIndex : cardCount;
 
@@ -998,8 +1030,17 @@ export class UIController {
                 this.isCardDragging = false;
             }
             const safePlayerName = this._escapeHtml(this.playerNames[actualPlayerIndex]);
-            el.innerHTML = `<div class="${badgeClass}"><span class="player-label">${safePlayerName}</span>${bidderCrown} <span class="card-cnt" id="badge-cnt-${actualPlayerIndex}">${displayedCount}</span></div>${bidBadge}`;
+            el.innerHTML = `<div class="${badgeClass}"><span class="player-label">${safePlayerName}</span>${bidderCrown} <span class="card-cnt" id="badge-cnt-${actualPlayerIndex}">${displayedCount}</span></div>`;
             const badgeEl = el.querySelector('.player-badge');
+            if (this.engine.phase === 'BIDDING') {
+                const bid = this.engine.playerBids?.[actualPlayerIndex];
+                const leading = this.engine.highestBidder === actualPlayerIndex;
+                const marker = document.createElement('span');
+                marker.className = leading ? 'seat-offer high' : 'seat-offer';
+                marker.textContent = leading ? this.engine.currentBid
+                    : bid === 'Pass' ? (currentLang === 'hi' ? 'पास' : 'Pass') : bid ?? '';
+                badgeEl.append(marker);
+            }
             if (activeBubble) el.appendChild(activeBubble);
             if (badgeEl) this.updateTurnUrgencyRing(badgeEl, isCurrent, actualPlayerIndex);
             
@@ -2119,32 +2160,7 @@ export class UIController {
             modalReshuffleBtn.style.display = (hand.length === 4 && handPts === 0) ? 'block' : 'none';
         }
         document.getElementById('modal-pass-btn').textContent = hi ? t.passTurn : 'Pass';
-        const partnerIndex = (mySeat + 2) % 4;
-
-        // Live 4-seat Auction Status Grid
-        const historyRow = document.getElementById('modal-bid-history-row');
-        if (historyRow) {
-            historyRow.innerHTML = '';
-            for (let i = 0; i < 4; i++) {
-                let badge = document.createElement('div');
-                let isP = (i === partnerIndex && mySeat !== 99);
-                let isMe = (i === mySeat && mySeat !== 99);
-                let sBid = this.engine.playerBids ? this.engine.playerBids[i] : null;
-                badge.className = `bid-seat-badge ${isP ? 'partner' : ''}`;
-                if (this.engine.currentTurn === i) badge.classList.add('active-turn');
-                
-                const label = isMe ? (hi ? 'आप' : 'You') : isP ? (hi ? 'साथी' : 'Partner')
-                    : hi ? t.dirs[COMPASS_FULL[i]] : ['South','East','North','West'][i];
-                const passed = sBid === 'Pass';
-                const leading = this.engine.highestBidder === i;
-                badge.classList.toggle('leading', leading);
-                badge.classList.toggle('passed', passed);
-                const action = passed ? (hi ? 'पास' : 'Pass') : typeof sBid === 'number'
-                    ? sBid : isMe ? (hi ? 'बारी' : 'Turn') : '—';
-                badge.innerHTML = `<span>${label}</span><span class="seat-action">${action}</span>`;
-                historyRow.appendChild(badge);
-            }
-        }
+        this.renderBidGrid(document.getElementById('modal-bid-history-row'));
 
         const opts = document.getElementById('bid-options');
         if (opts) {

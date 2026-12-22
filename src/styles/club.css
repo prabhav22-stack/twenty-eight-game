@@ -404,19 +404,13 @@ body:has(:is(#bid-modal,#trump-modal)[style*="display: block"]) #board :is(#play
 #current-high-bid {font:700 18px Georgia;color:#ffdb93;margin-left:3px}
 #bid-hand-eval {color:#a0e5ce}
 #bid-modal #modal-bid-history-row {display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:12px 0 16px;padding:0;border:0;background:none}
-#bid-modal .bid-seat-badge {border:1px solid transparent;background:#ffffff09;box-shadow:none;border-radius:9px;padding:7px 0;gap:4px;color:#bed2ca;font:600 11px var(--club-font)}
-#bid-modal .bid-seat-badge.partner {color:#9fead3;background:#70e6c510}
-#bid-modal .bid-seat-badge.active-turn {color:#ffdf99;background:#ffc67113}
-#bid-modal .bid-seat-badge.leading {border-color:#f5cf80}
-#bid-modal .seat-action {font:700 14px var(--club-font);color:inherit}
-#bid-modal .passed .seat-action {font-size:12px;color:#9cb1ac}
 #bid-modal #bid-options {gap:8px;margin:0 0 12px;grid-template-columns:repeat(4,1fr)}
 #bid-modal #bid-options .bid-chip {height:46px;border-radius:11px;font:700 19px Georgia;transition:transform .15s,background .15s}
 #bid-modal #bid-options .bid-chip:active {transform:translateY(2px);box-shadow:none}
 #bid-modal .bid-actions button {flex:1;min-height:43px;margin:0;padding:6px;background:#00191955;border:1px solid #bedfd23b;color:#e2f0e9;font:600 14px var(--club-font);text-transform:none;letter-spacing:0}
 #bid-modal .bid-actions #bid-range {color:#ffdf9c}
 #bid-modal #modal-reshuffle-btn {margin:0 0 10px}
-body:has(#bid-modal[style*="display: block"]) .seat-bid-pill {visibility:hidden}
+
 @media(max-width:480px) {
     #bid-modal {padding:15px 13px!important;top:48%!important}
     #bid-modal-title {font-size:23px}

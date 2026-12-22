@@ -624,23 +624,6 @@
     background: rgba(0,0,0,0.5); border: 1px solid rgba(229, 193, 88, 0.28);
     border-radius: 10px; padding: 5px 6px; margin: 4px 0 8px 0;
 }
-.bid-seat-badge {
-    flex: 1; display: flex; flex-direction: column; align-items: center;
-    padding: 3px 2px; border-radius: 6px; background: rgba(255,255,255,0.06);
-    font-size: 0.62rem; font-weight: 700; color: #cbd5e1;
-}
-.bid-seat-badge.active-turn {
-    background: rgba(229, 193, 88, 0.25); border: 1px solid var(--gold-primary); color: #fff;
-    box-shadow: 0 0 8px var(--gold-glow);
-}
-.bid-seat-badge.partner {
-    border-color: var(--team1-blue); color: #bae6fd;
-}
-.bid-seat-badge .seat-action {
-    font-size: 0.72rem; font-weight: 800; margin-top: 1px;
-}
-.bid-seat-badge.passed .seat-action { color: #94a3b8; }
-.bid-seat-badge.bid-placed .seat-action { color: var(--gold-bright); }
 @keyframes pulseGlow { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.04); } }
 @keyframes scoreBump { 0% { transform: scale(1); } 50% { transform: scale(1.4); color: var(--gold-primary); } 100% { transform: scale(1); } }
 .anim-bump { animation: scoreBump 0.35s ease; display: inline-block; }

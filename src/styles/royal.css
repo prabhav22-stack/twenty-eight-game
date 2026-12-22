@@ -214,6 +214,10 @@ button {touch-action:manipulation}
 .team-hud.t2::after {left:auto;right:0}
 .team-hud .round-pts {font-variant-numeric:tabular-nums;color:white}
 .game-pts-row {font-size:12px;color:#b8c9e1}
+.game-pts-row small {font-size:11px; font-weight:500; color:#adbfda}
+@media (max-width:800px) {
+    .game-pts-row small {display:none}
+}
 .target-pill {color:#ffdd93;border:none;font-size:11px;background:#ffcf7420}
 #trump-status {color:#ccdaee}
 #board {background:repeating-linear-gradient(120deg,#ffffff02 0 1px,transparent 1px 4px),radial-gradient(ellipse at 50% 41%,#225880,#113456 56%,#08162a 90%)}
@@ -240,9 +244,6 @@ button {touch-action:manipulation}
 #board .my-cards-row .card-center-suit {opacity:1}
 #board .card-back {background:repeating-linear-gradient(45deg,#edc88233 0 1px,transparent 1px 6px),repeating-linear-gradient(-45deg,#edc88233 0 1px,transparent 1px 6px),linear-gradient(140deg,#762f46,#36172b);box-shadow:inset 0 0 0 2px #451b30,inset 0 0 0 3px #d8b475,0 2px 6px #00182099}
 #board .trick-card {box-shadow:0 3px 8px #0005}
-#bid-modal .bid-seat-badge {color:#ceddf0}
-#bid-modal .bid-seat-badge.partner {color:#9fead3}
-#bid-modal .bid-seat-badge.active-turn {color:#ffdf99}
 #bid-modal .bid-actions button {background:#07172d66}
 #bid-modal .bid-chip {animation:surface .17s ease-out}
 @media(min-width:900px) and (min-height:650px) {
@@ -404,3 +405,64 @@ body.game-shell {padding-bottom:0}
 #compass-bar .bar-icon-btn:focus-visible,.my-cards-row .playable:focus-visible {outline-color:#ffda91}
 #settings-modal .setting-opt-btn:disabled {opacity:.6;cursor:default}
 #settings-modal .setting-opt-btn:disabled:hover {filter:none}
+
+/* Public auction and the matching row in the bid picker. */
+#live-auction {
+    position:absolute; top:47%; left:50%; transform:translate(-50%,-50%);
+    width:min(480px,58vw); padding:16px; z-index:95; pointer-events:none;
+    background:linear-gradient(145deg,#102c4a,#07172d);
+    border:1px solid #9bbde166; border-radius:20px;
+    box-shadow:inset 0 1px #ffffff12,0 12px 32px #00112855;
+    font:600 15px/1.3 var(--club-font);
+}
+body:has(#bid-modal[style*="display: block"]) #live-auction {display:none}
+#board:has(#live-auction:not([hidden])) #casino-ring {visibility:hidden}
+#board:has(#live-auction:not([hidden])) .player-badge.active-turn {
+    background:#103e47!important; border-color:#71f0df!important; box-shadow:0 0 0 3px #64dfd322;
+}
+#board:has(#live-auction:not([hidden])) .turn-urgency-rect:not(.warning,.critical) {stroke:#79eada; filter:none}
+.auction-head {display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 2px 13px}
+#auction-high {color:#ffdc96}
+#auction-turn {color:#91f5e5; font-size:.9em}
+#auction-turn::before,.on-turn .bid-name::before {
+    content:""; display:inline-block; width:.48em; height:.48em; border-radius:50%;
+    background:currentColor; margin-right:.4em; vertical-align:.12em;
+}
+.bid-seat-grid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px}
+.bid-seat-badge {
+    min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px;
+    background:#ffffff09; border:1px solid #a6bfd526; border-radius:11px;
+    padding:9px 3px; color:#d3e3f6; font:600 14px/1.25 var(--club-font);
+}
+.bid-name,#auction-high,#auction-turn {max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+#board .player-badge:has(.seat-offer) .card-cnt,.seat-offer:empty {display:none}
+.seat-offer {padding:2px 7px; background:#ffffff17; border-radius:7px; color:#d6e5f7; font-weight:700}
+.seat-offer.high {background:#ffda8c; color:#322309}
+#live-auction .bid-seat-badge {justify-content:center}
+.seat-action {font-size:1.85em; line-height:1.15; font-variant-numeric:tabular-nums}
+.bid-seat-badge.leading {
+    background:linear-gradient(#ffe5ae,#f6c46d); border-color:#ffebbb; color:#322309;
+    box-shadow:0 2px 8px #0002;
+}
+.leading .seat-action::before {content:"♛"; font:normal .7em Georgia; margin-right:.2em}
+.bid-seat-badge.on-turn {color:#91f5e5; border-color:#61e3d5; background:#13525b88}
+.bid-seat-badge.passed {color:#a8bcd3; background:#00112850}
+:is(.passed,.awaiting) .seat-action {font-size:1.12em; line-height:1.9}
+#bid-modal .bid-seat-badge {font-size:13px; padding-block:6px}
+#bid-modal .seat-action {font-size:18px}
+#bid-modal :is(.passed,.awaiting) .seat-action {font-size:13px; line-height:1.59}
+#bid-modal .bid-actions button:focus-visible {outline:2px solid #91f5e5; outline-offset:2px}
+@media (max-width:760px), (max-height:600px) {
+    #live-auction {width:min(390px,92vw); padding:10px; border-radius:15px; font-size:13px}
+    .auction-head {margin-bottom:8px}
+    #bid-modal .awaiting .seat-action {font-size:11px; line-height:1.88}
+    .bid-seat-grid {gap:4px}
+    .bid-seat-badge,#bid-modal .bid-seat-badge {font-size:12px; gap:2px; padding:5px 2px}
+}
+@media (max-height:540px) {
+    #live-auction {top:43%; width:min(370px,62vw); padding:6px}
+    .auction-head {margin-bottom:4px}
+    .bid-seat-badge,#bid-modal .bid-seat-badge {padding:2px; gap:0}
+    .seat-action {font-size:1.5em}
+    :is(.passed,.awaiting) .seat-action {line-height:1.54}
+}
