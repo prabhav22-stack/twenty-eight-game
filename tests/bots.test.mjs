@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { TwentyEightEngine } from '../src/engine/TwentyEightEngine.js';
 import { InferenceMatrix } from '../src/engine/InferenceMatrix.js';
 import { PeerManager } from '../src/net/PeerManager.js';
+import { analyzeRound } from '../src/dds/telemetry.js';
 
 function deal() {
     const game = new TwentyEightEngine();
@@ -19,6 +20,45 @@ function deal() {
     game.finishDealAnimation();
     return game;
 }
+
+test('round review recommends only legal plays with the stated immediate outcome', t => {
+    let seed = 104;
+    t.mock.method(Math, 'random', () => ((seed = (Math.imul(seed,1664525)+1013904223) >>> 0) / 4294967296));
+    const kinds = new Set();
+    for (let round = 0; round < 40; round++) {
+        const game = deal();
+        assert.equal(analyzeRound(game, 0), null);
+        const outcomes = [];
+        while (game.phase !== 'ROUND_OVER') {
+            const p = game.currentTurn;
+            if (game.canRevealTrump(p) && Math.random() < .6) game.revealTrump(p);
+            const legal = game.getValidPlayIndices(p);
+            if (game.trickCards.length === 3) {
+                outcomes.push(new Map(legal.map(i => {
+                    const card = game.players[p][i];
+                    game.trickCards.push({player:p, card});
+                    const result = [game._getCurrentTrickWinner().player, game._countPointsInTrick()];
+                    game.trickCards.pop();
+                    return [card.rank + card.suit, result];
+                })));
+            }
+            game.playCard(p, legal[Math.floor(Math.random()*legal.length)]);
+            if (game.phase === 'TRICK_OVER') game.resolveTrick();
+        }
+        for (const p of [0,1,2,3,99]) {
+            const review = analyzeRound(game, p);
+            assert.deepEqual(review.totals, [game.t1TrickPts,game.t2TrickPts]);
+            const o = review.option;
+            if (!o) continue;
+            kinds.add(o.kind);
+            assert.equal(o.trick.plays[3].player, p);
+            assert.deepEqual(outcomes[o.trick.trickNum-1].get(o.card.rank+o.card.suit), [o.winner,o.points]);
+        }
+        game.roundTricks[0].points++;
+        assert.equal(analyzeRound(game, 0), null);
+    }
+    assert.deepEqual(kinds, new Set(['take','save','bank']));
+});
 
 test('matching fills constrained seats without inventing cards or violating voids', () => {
     const matrix = new InferenceMatrix();

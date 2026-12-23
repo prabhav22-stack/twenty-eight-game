@@ -6,7 +6,6 @@
 // 1. Engine & DDS Modules
 import { TwentyEightEngine } from './engine/TwentyEightEngine.js';
 import { TwentyEightDDS, DDS_SUITS, DDS_RANKS } from './dds/TwentyEightDDS.js';
-import { calculateRoundTelemetry } from './dds/telemetry.js';
 
 // 2. Networking & Backend Modules
 import { PeerManager } from './net/PeerManager.js';

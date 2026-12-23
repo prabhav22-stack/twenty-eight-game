@@ -4,7 +4,6 @@
  */
 import { InferenceMatrix } from './InferenceMatrix.js';
 import { ISMCTS } from './ISMCTS.js';
-import { TwentyEightDDS, DDS_SUITS, DDS_RANKS, DDS_RANK_VALUES, DDS_RANK_POWERS, DDS_SUIT_MASKS } from '../dds/TwentyEightDDS.js';
 import { playSound } from '../ui/AudioHaptics.js';
 import { currentLang } from '../ui/i18n.js';
 import { broadcastNetMessage } from '../net/network.js';
@@ -93,9 +92,6 @@ export class TwentyEightEngine {
         this.deal1Hands = [[], [], [], []];
         this.deal2Hands = [[], [], [], []];
         this.biddingHistory = [];
-        this.humanBlunders = [];
-        this.trickSnapshots = [];
-        this.pendingPrematureReveal = null;
         this.roundEventLog = null;
     }
 
@@ -141,9 +137,6 @@ export class TwentyEightEngine {
         this.deal1Hands = [[], [], [], []];
         this.deal2Hands = [[], [], [], []];
         this.biddingHistory = [];
-        this.humanBlunders = [];
-        this.trickSnapshots = [];
-        this.pendingPrematureReveal = null;
         this.roundEventLog = null;
     }
 
@@ -661,19 +654,6 @@ export class TwentyEightEngine {
             cardIndex = validIndices[0];
         }
 
-        if (this.trickCards.length === 0) {
-            let currentTrickNum = this.roundTricks.length + 1;
-            this.trickSnapshots.push({
-                trickNum: currentTrickNum,
-                hands: this.players.map(h => (h || []).map(c => ({ suit: c.suit, rank: c.rank, value: c.value, power: c.power })))
-            });
-        }
-        let humanSeat = (typeof mySeat !== 'undefined' && mySeat !== 99 && mySeat >= 0 && mySeat < 4) ? mySeat : 0;
-        if (pIndex === humanSeat && this.players[pIndex] && this.players[pIndex][cardIndex]) {
-            let cardToPlay = this.players[pIndex][cardIndex];
-            let handBeforePlay = this.players[pIndex].map(c => ({ suit: c.suit, rank: c.rank, value: c.value, power: c.power }));
-            this.detectHumanBlunder(this.roundTricks.length + 1, cardToPlay, handBeforePlay, this.trickCards);
-        }
         let card = hand.splice(cardIndex, 1)[0];
         if (!card) return;
 
@@ -879,7 +859,7 @@ export class TwentyEightEngine {
         if (winTeam === 0) this.t1TrickPts = (Number(this.t1TrickPts) || 0) + trickPoints;
         else this.t2TrickPts = (Number(this.t2TrickPts) || 0) + trickPoints;
 
-        // Record trick telemetry for deeply grounded AI Match Analysis
+        // Preserve the public cards and trump state as they were when the trick ended.
         let trickHonors = (this.trickCards || [])
             .filter(tc => tc.card && tc.card.value > 0)
             .map(tc => ({
@@ -893,6 +873,8 @@ export class TwentyEightEngine {
         let currentTrickNum = this.roundTricks.length + 1;
         let trickRecord = {
             trickNum: currentTrickNum,
+            activeTrump: this.trumpRevealed ? this.trumpSuit : null,
+            revealedBy: this.justRevealedByPlayer,
             leader: this.trickCards[0] ? this.trickCards[0].player : 0,
             leaderSeat: this.trickCards[0] ? COMPASS_FULL[this.trickCards[0].player] : 'South',
             winningPlayer: winningPlay.player,
@@ -913,20 +895,6 @@ export class TwentyEightEngine {
             t1TotalAfter: this.t1TrickPts,
             t2TotalAfter: this.t2TrickPts
         };
-        if (this.pendingPrematureReveal) {
-            if (winTeam !== 0) {
-                let pInfo = this.pendingPrematureReveal;
-                let reason = pInfo.partnerWinning ? "when North was already winning" : `on a low-value trick (${pInfo.trickPoints} pts)`;
-                this.humanBlunders.push({
-                    tag: 'PREMATURE_TRUMP_REVEAL',
-                    trickNum: pInfo.trickNum,
-                    cardPlayed: winningPlay.card ? `${winningPlay.card.rank}${winningPlay.card.suit}` : 'Trump',
-                    details: `Trick ${pInfo.trickNum}: South exposed the Secret Trump (${this.trumpSuit}) ${reason} and failed to win it.`,
-                    pointSwing: 3
-                });
-            }
-            this.pendingPrematureReveal = null;
-        }
         this.roundTricks.push(trickRecord);
         if (this.roundEventLog) {
             this.roundEventLog.tricks.push({
@@ -973,525 +941,6 @@ export class TwentyEightEngine {
     }
 
 
-    detectHumanBlunder(trickNum, card, handBeforePlay, trickCardsSoFar) {
-        if (!card) return;
-        let leadSuit = (trickCardsSoFar.length > 0 && trickCardsSoFar[0] && trickCardsSoFar[0].card) ? trickCardsSoFar[0].card.suit : card.suit;
-        let seatInTrick = trickCardsSoFar.length; // 0=lead, 1=second, 2=third, 3=fourth
-
-        // 1. DRY_9_AMBUSH: Human leads or plays a 9 (2 pts) when Jack of that suit is still unplayed and held by opponent
-        let humanSeat = (typeof mySeat !== 'undefined' && mySeat !== 99 && mySeat >= 0 && mySeat < 4) ? mySeat : 0;
-        let partnerSeat = (humanSeat + 2) % 4;
-        let humanName = (typeof myNickname !== 'undefined' && myNickname) ? myNickname : (COMPASS_FULL[humanSeat] || 'You');
-
-        if (card.rank === '9') {
-            let jackPlayedAlready = this.playedCardsHistory.some(c => c.suit === card.suit && c.rank === 'J');
-            let jackInTrick = trickCardsSoFar.some(tc => tc.card && tc.card.suit === card.suit && tc.card.rank === 'J');
-            let jackInPartnerHand = this.players[partnerSeat] && this.players[partnerSeat].some(c => c.suit === card.suit && c.rank === 'J');
-            if (!jackPlayedAlready && !jackInTrick && !jackInPartnerHand) {
-                let lowerCardInSuit = handBeforePlay.find(c => c.suit === card.suit && c.rank !== '9' && c.rank !== 'J');
-                let safeAlt = lowerCardInSuit ? `${lowerCardInSuit.rank}${lowerCardInSuit.suit}` : (handBeforePlay.find(c => c.rank !== '9') ? `${handBeforePlay.find(c => c.rank !== '9').rank}${handBeforePlay.find(c => c.rank !== '9').suit}` : `${card.rank}${card.suit}`);
-                let oppHolding = 'Opponent';
-                for (let opp of [(humanSeat + 1) % 4, (humanSeat + 3) % 4]) {
-                    if (this.players[opp] && this.players[opp].some(c => c.suit === card.suit && c.rank === 'J')) {
-                        oppHolding = COMPASS_FULL[opp] || `Player ${opp}`;
-                        break;
-                    }
-                }
-                this.humanBlunders.push({
-                    tag: 'DRY_9_AMBUSH',
-                    trickNum: trickNum,
-                    cardPlayed: `${card.rank}${card.suit}`,
-                    optimalCard: safeAlt,
-                    details: `Trick ${trickNum}: Played 9${card.suit} while J${card.suit} was still live in ${oppHolding}'s hand, conceding high honors.`,
-                    pointSwing: 5
-                });
-            }
-        }
-
-        // 2. MISSED_FATTENING: Partner (Wingman) plays guaranteed boss card, and human plays 7/8 while holding unprotected 10 or Ace
-        let northPlay = trickCardsSoFar.find(tc => tc.player === partnerSeat);
-        if (northPlay && northPlay.card) {
-            let northIsWinning = false;
-            let currentWinner = this._getCurrentTrickWinner();
-            if (currentWinner && currentWinner.player === partnerSeat) {
-                let isBoss = this._isCardHighestRemaining(northPlay.card) || (this.trumpRevealed && northPlay.card.suit === this.trumpSuit && this._isCardHighestRemaining(northPlay.card));
-                if (isBoss || seatInTrick === 3) northIsWinning = true;
-            }
-            if (northIsWinning && (card.rank === '7' || card.rank === '8')) {
-                let fatCard = handBeforePlay.find(c => (c.rank === '10' || c.rank === 'A') && (c.suit === card.suit || card.suit !== leadSuit));
-                if (fatCard) {
-                    this.humanBlunders.push({
-                        tag: 'MISSED_FATTENING',
-                        trickNum: trickNum,
-                        cardPlayed: `${card.rank}${card.suit}`,
-                        optimalCard: `${fatCard.rank}${fatCard.suit}`,
-                        details: `Trick ${trickNum}: Partner North had the trick locked with ${northPlay.card.rank}${northPlay.card.suit}, but South played ${card.rank}${card.suit} instead of dumping ${fatCard.rank}${fatCard.suit} (+1 pt lost).`,
-                        pointSwing: 1
-                    });
-                }
-            }
-        }
-
-        // 3. OVERTRUMP_WASTE: Human plays Trump Jack (3 pts) in 4th seat when a low trump (7 or 8) would have won just as easily
-        if (seatInTrick === 3 && this.trumpRevealed && card.suit === this.trumpSuit && card.rank === 'J') {
-            let currentWinner = this._getCurrentTrickWinner();
-            let lowerWinningTrump = handBeforePlay.find(c => {
-                if (c.suit !== this.trumpSuit || c.rank === 'J') return false;
-                if (!currentWinner) return true;
-                let winCard = currentWinner.card;
-                if (!winCard || winCard.suit !== this.trumpSuit) return true;
-                return c.power > winCard.power;
-            });
-            if (lowerWinningTrump) {
-                this.humanBlunders.push({
-                    tag: 'OVERTRUMP_WASTE',
-                    trickNum: trickNum,
-                    cardPlayed: `${card.rank}${card.suit}`,
-                    optimalCard: `${lowerWinningTrump.rank}${lowerWinningTrump.suit}`,
-                    details: `Trick ${trickNum}: South wasted J${card.suit} in 4th seat to cut a trick when ${lowerWinningTrump.rank}${lowerWinningTrump.suit} would have won it.`,
-                    pointSwing: 3
-                });
-            }
-        }
-
-        // 4. ROYAL_PAIR_MISPLAY: Human holds both K and Q of Trumps and discards one before declaring the pair
-        if (this.trumpSuit && (card.suit === this.trumpSuit) && (card.rank === 'K' || card.rank === 'Q')) {
-            let otherRank = (card.rank === 'K') ? 'Q' : 'K';
-            let holdsOther = handBeforePlay.some(c => c.suit === this.trumpSuit && c.rank === otherRank);
-            if (holdsOther && (!this.trumpRevealed || !this.pairDeclared)) {
-                let otherNonPair = handBeforePlay.find(c => c.suit !== this.trumpSuit || (c.rank !== 'K' && c.rank !== 'Q'));
-                let altCard = otherNonPair ? `${otherNonPair.rank}${otherNonPair.suit}` : `${card.rank}${card.suit}`;
-                this.humanBlunders.push({
-                    tag: 'ROYAL_PAIR_MISPLAY',
-                    trickNum: trickNum,
-                    cardPlayed: `${card.rank}${card.suit}`,
-                    optimalCard: altCard,
-                    details: `Trick ${trickNum}: Discarded ${card.rank}${card.suit} before declaring Royal Pair, throwing away a 4-point contract bonus.`,
-                    pointSwing: 4
-                });
-            }
-        }
-    }
-
-    getRoundTelemetry() {
-        let bidTeam = (this.highestBidder === 0 || this.highestBidder === 2) ? 1 : 2;
-        let isDeclarer = (this.highestBidder === 0);
-        let team1Target = (bidTeam === 1) ? this.currentBid : (29 - this.currentBid);
-        let humanSeat = (typeof mySeat !== 'undefined' && mySeat !== 99 && mySeat >= 0 && mySeat < 4) ? mySeat : 0;
-        let isHumanTeam1 = (humanSeat === 0 || humanSeat === 2);
-        let isHumanBidWinner = (this.highestBidder === humanSeat);
-        let trumpIdx = DDS_SUITS.indexOf(this.trumpSuit);
-        let isHi = (typeof currentLang !== 'undefined' && currentLang === 'hi');
-
-        // 1. Initial Deal & Double-Dummy Par Points (P_par)
-        let initialHands = (this.trickSnapshots && this.trickSnapshots[0] && this.trickSnapshots[0].hands)
-            ? this.trickSnapshots[0].hands
-            : (this.deal1Hands && this.deal2Hands ? [
-                [...(this.deal1Hands[0]||[]), ...(this.deal2Hands[0]||[])],
-                [...(this.deal1Hands[1]||[]), ...(this.deal2Hands[1]||[])],
-                [...(this.deal1Hands[2]||[]), ...(this.deal2Hands[2]||[])],
-                [...(this.deal1Hands[3]||[]), ...(this.deal2Hands[3]||[])]
-              ] : null);
-
-        let parPoints = 16;
-        if (initialHands && trumpIdx >= 0) {
-            try {
-                let initLead = (this.roundTricks && this.roundTricks[0] && typeof this.roundTricks[0].leader === 'number')
-                    ? this.roundTricks[0].leader : 0;
-                let rawPar = TwentyEightDDS.solvePar(initialHands, initLead, trumpIdx, true);
-                if (Number.isFinite(rawPar)) parPoints = Math.round(rawPar);
-            } catch (e) {
-                console.warn("DDS solvePar fallback:", e);
-            }
-        }
-
-        // 2. Expected Contract Equity (ECE) & Multi-Trick Rollback Regret
-        let paceGraph = [];
-        let maxRegret = 0;
-        let bestInflectionTrick = 0;
-        let bestCardPlayed = null;
-        let bestOptimalCard = null;
-        let bestInflectionDetail = "";
-        let prevECE = 0;
-
-        for (let i = 0; i < this.roundTricks.length; i++) {
-            let t = this.roundTricks[i];
-            let snap = (this.trickSnapshots && this.trickSnapshots[i]) ? this.trickSnapshots[i] : null;
-            let trickNum = t.trickNum || (i + 1);
-
-            let t1PtsSoFar = Number.isFinite(t.t1TotalAfter) ? t.t1TotalAfter : 0;
-            let t2PtsSoFar = Number.isFinite(t.t2TotalAfter) ? t.t2TotalAfter : 0;
-            let totalPts = t1PtsSoFar + t2PtsSoFar;
-            let remainingPar = 0;
-            let nextSnap = (this.trickSnapshots && this.trickSnapshots[i + 1]) ? this.trickSnapshots[i + 1] : null;
-            if (i < this.roundTricks.length - 1) {
-                if (nextSnap && nextSnap.hands && trumpIdx >= 0) {
-                    try {
-                        let nextLead = (t.winningPlayer !== undefined) ? t.winningPlayer : (t.plays && t.plays[0] ? t.plays[0].player : 0);
-                        let rawRem = TwentyEightDDS.solvePar(nextSnap.hands, nextLead, trumpIdx, this.trumpRevealed);
-                        remainingPar = Number.isFinite(rawRem) ? rawRem : 0;
-                    } catch (e) {
-                        remainingPar = Math.max(0, 28 - totalPts) * (totalPts > 0 ? (t1PtsSoFar / totalPts) : 0.5);
-                    }
-                } else {
-                    remainingPar = Math.max(0, 28 - totalPts) * (totalPts > 0 ? (t1PtsSoFar / totalPts) : 0.5);
-                }
-            }
-            let currentECE = Math.max(-28, Math.min(28, (t1PtsSoFar + remainingPar) - team1Target));
-            let deltaECE = currentECE - prevECE;
-            prevECE = currentECE;
-
-            let legacyPace = t1PtsSoFar - (team1Target * (totalPts / 28.0));
-
-            paceGraph.push({
-                trickNum: trickNum,
-                ece: Math.round(currentECE * 10) / 10,
-                paceDelta: Math.round(legacyPace * 10) / 10,
-                deltaChange: Math.round(deltaECE * 10) / 10,
-                pointsInTrick: t.points || 0,
-                winningTeam: t.winningTeam
-            });
-
-            // Multi-Trick Regret Evaluation for Human Player
-            if (snap && snap.hands && Array.isArray(snap.hands[humanSeat]) && trumpIdx >= 0) {
-                let humanHandAtTrick = snap.hands[humanSeat].filter(Boolean);
-                let humanPlay = t.plays ? t.plays.find(p => p && p.player === humanSeat) : null;
-                let cardPlayedStr = humanPlay && humanPlay.card ? `${humanPlay.card.rank}${humanPlay.card.suit}` : null;
-
-                if (cardPlayedStr && humanHandAtTrick.length > 1) {
-                    let leadSuit = (t.plays && t.plays.length > 0 && t.plays[0] && t.plays[0].card) ? t.plays[0].card.suit : null;
-                    let legalCards = humanHandAtTrick;
-                    if (leadSuit && humanHandAtTrick.some(c => c.suit === leadSuit)) {
-                        legalCards = humanHandAtTrick.filter(c => c.suit === leadSuit);
-                    }
-
-                    if (legalCards.length > 1) {
-                        try {
-                            let playsBeforeHuman = [];
-                            if (t.plays) {
-                                for (let p of t.plays) {
-                                    if (!p || !p.card) continue;
-                                    if (p.player === humanSeat) break;
-                                    playsBeforeHuman.push({ player: p.player, card: p.card });
-                                }
-                            }
-                            let equities = TwentyEightDDS.evaluateMoveEquities(
-                                snap.hands,
-                                humanSeat,
-                                playsBeforeHuman,
-                                trumpIdx,
-                                this.trumpRevealed,
-                                legalCards
-                            );
-
-                            const toHumanVal = (v) => isHumanTeam1 ? v : (28 - v);
-                            let playedVal = (equities[cardPlayedStr] !== undefined && Number.isFinite(equities[cardPlayedStr]))
-                                ? toHumanVal(equities[cardPlayedStr])
-                                : -Infinity;
-                            let maxVal = -Infinity;
-                            let optCard = cardPlayedStr;
-
-                            for (let cKey in equities) {
-                                if (!Number.isFinite(equities[cKey])) continue;
-                                let hv = toHumanVal(equities[cKey]);
-                                if (hv > maxVal) {
-                                    maxVal = hv;
-                                    optCard = cKey;
-                                }
-                            }
-
-                            let trickRegret = (maxVal > -Infinity && playedVal > -Infinity) ? (maxVal - playedVal) : 0;
-                            if (trickRegret > maxRegret) {
-                                maxRegret = trickRegret;
-                                bestInflectionTrick = trickNum;
-                                bestCardPlayed = cardPlayedStr;
-                                bestOptimalCard = optCard;
-                            }
-                        } catch (e) {
-                            console.warn("DDS regret eval error:", e);
-                        }
-                    }
-                }
-            }
-        }
-
-        // Fallback / Alignment for Turning Point (strictly from actual roundTricks / swingMoments)
-        let trickBlunder = this.humanBlunders && this.humanBlunders.length > 0 ? this.humanBlunders[0] : null;
-        if (maxRegret <= 0.5) {
-            if (trickBlunder) {
-                bestInflectionTrick = trickBlunder.trickNum || 1;
-                bestCardPlayed = trickBlunder.cardPlayed || null;
-                bestOptimalCard = trickBlunder.optimalCard || bestCardPlayed;
-            } else if (this.roundTricks && this.roundTricks.length > 0) {
-                // No blunder: select decisive trick (max points, tie-break by J/9 honor capture)
-                let decisive = this.roundTricks[0];
-                let bestScore = -1;
-                for (let t of this.roundTricks) {
-                    let hasHonor = (t.plays || []).some(p => p.card && (p.card.rank === 'J' || p.card.rank === '9'));
-                    let sc = (t.points || 0) * 10 + (hasHonor ? 1 : 0);
-                    if (sc > bestScore) {
-                        bestScore = sc;
-                        decisive = t;
-                    }
-                }
-                bestInflectionTrick = decisive.trickNum || (this.roundTricks.indexOf(decisive) + 1);
-                let hp = (decisive.plays || []).find(p => p.player === humanSeat);
-                bestCardPlayed = (hp && hp.card) ? `${hp.card.rank}${hp.card.suit}` : null;
-                bestOptimalCard = bestCardPlayed;
-            }
-        } else if (this.roundEventLog && this.roundEventLog.swingMoments && this.roundEventLog.swingMoments.length === 0 && bestCardPlayed) {
-            this.roundEventLog.swingMoments.push({
-                trickNum: bestInflectionTrick,
-                player: humanSeat,
-                cardPlayed: bestCardPlayed,
-                optimalCard: bestOptimalCard,
-                regret: Math.round(maxRegret * 10) / 10
-            });
-        }
-
-        let dropPct = maxRegret > 0.5
-            ? Math.min(65, Math.max(15, Math.round((maxRegret / (team1Target || 16)) * 100)))
-            : 0;
-        let winProbDropStr = dropPct > 0 ? `-${dropPct}%` : `0%`;
-
-        // Rich Game-Aware Inflection Point Explanation
-        let pRank = bestCardPlayed ? bestCardPlayed.slice(0, -1) : '';
-        let pSuit = bestCardPlayed ? bestCardPlayed.slice(-1) : '';
-        let oRank = bestOptimalCard ? bestOptimalCard.slice(0, -1) : '';
-        let oSuit = bestOptimalCard ? bestOptimalCard.slice(-1) : '';
-        let playedPtVal = (pRank === 'J' ? 3 : (pRank === '9' ? 2 : ((pRank === 'A' || pRank === '10') ? 1 : 0)));
-        let optPtVal = (oRank === 'J' ? 3 : (oRank === '9' ? 2 : ((oRank === 'A' || oRank === '10') ? 1 : 0)));
-
-        let trkObj = (this.roundTricks && bestInflectionTrick > 0)
-            ? (this.roundTricks.find(t => t.trickNum === bestInflectionTrick) || this.roundTricks[bestInflectionTrick - 1] || null)
-            : null;
-        let trkWinner = trkObj ? trkObj.winningPlayer : -1;
-        let didOpponentsWinTrick = (trkWinner !== -1 && (trkWinner % 2 !== humanSeat % 2));
-        let didPartnerWinTrick = (trkWinner !== -1 && trkWinner !== humanSeat && (trkWinner % 2 === humanSeat % 2));
-
-        if (didOpponentsWinTrick && playedPtVal >= 1 && optPtVal === 0) {
-            bestInflectionDetail = isHi
-                ? `अंकों का नुकसान: विरोधियों द्वारा जीती चाल में ${bestCardPlayed} (${playedPtVal} अंक) खेलने से उन्हें मुफ्त अंक मिले। 0 अंक वाला ${bestOptimalCard} सुरक्षित विकल्प था।`
-                : `Costly Honor Feed: Playing ${bestCardPlayed} surrendered ${playedPtVal} trick pt${playedPtVal > 1 ? 's' : ''} on a trick won by opponents. Discarding zero-point ${bestOptimalCard} would have starved their score and preserved equity.`;
-        } else if (didPartnerWinTrick && playedPtVal >= 2 && optPtVal === 0) {
-            bestInflectionDetail = isHi
-                ? `अनावश्यक बड़ा पत्ता: साथी पहले ही यह चाल जीत रहा था। ${bestCardPlayed} खेलने के बजाय ${bestOptimalCard} बचाकर रखना भविष्य की चालों के लिए बेहतर होता।`
-                : `Redundant Honor: Partner had already secured Trick ${bestInflectionTrick}. Playing ${bestCardPlayed} duplicated high cards; exiting with ${bestOptimalCard} saves your honors for later tricks.`;
-        } else if (pSuit === this.trumpSuit && oSuit !== this.trumpSuit && pSuit) {
-            bestInflectionDetail = isHi
-                ? `हुकुम का जल्दबाजी में उपयोग: ${bestCardPlayed} खेलने से हुकुम का नियंत्रण कमजोर हुआ। दूसरा पत्ता ${bestOptimalCard} चलना बेहतर रहता।`
-                : `Premature Trump Play: Trumping with ${bestCardPlayed} weakened your team's long-term trump barrier. Discarding ${bestOptimalCard} preserves trump length for the endgame.`;
-        } else if (playedPtVal < optPtVal && bestCardPlayed) {
-            bestInflectionDetail = isHi
-                ? `चाल जीतने का मौका गंवाया: ${bestCardPlayed} चलने से विरोधियों को सस्ती चाल मिली। ${bestOptimalCard} खेलकर महत्वपूर्ण अंक जीते जा सकते थे।`
-                : `Missed Capture Window: Playing low card ${bestCardPlayed} allowed opponents to take the trick cheaply. Stepping up with ${bestOptimalCard} would have secured vital trick points.`;
-        } else if (bestCardPlayed) {
-            bestInflectionDetail = isHi
-                ? `निर्णायक मोड़: ट्रिक ${bestInflectionTrick} पर ${bestOptimalCard} खेलना ${bestCardPlayed} की तुलना में अधिक सुरक्षित और रक्षात्मक था (${winProbDropStr} पेस)।`
-                : `Decisive Turning Point: Trick ${bestInflectionTrick} swung contract equity by ${winProbDropStr}. Playing ${bestOptimalCard} instead of ${bestCardPlayed} preserves high tenaces.`;
-        } else {
-            bestInflectionDetail = isHi
-                ? `ट्रिक ${bestInflectionTrick} राउंड की सबसे महत्वपूर्ण चाल रही जिसमें मुख्य अंक तय हुए।`
-                : `Trick ${bestInflectionTrick} was the key trick of the round, securing critical points toward the contract.`;
-        }
-
-        let turningPointData = {
-            trickNumber: bestInflectionTrick || 1,
-            winProbDrop: winProbDropStr,
-            cardPlayed: bestCardPlayed || '',
-            optimalCard: bestOptimalCard || bestCardPlayed || '',
-            explanation: bestInflectionDetail,
-            allHands: (this.trickSnapshots && this.trickSnapshots[bestInflectionTrick - 1]) ? this.trickSnapshots[bestInflectionTrick - 1].hands : null
-        };
-
-        // 4. Guaranteed Deal 1 Cards strictly from roundEventLog / actual deal
-        let deal1Cards = (this.roundEventLog && this.roundEventLog.bidding && this.roundEventLog.bidding.humanDeal1 && this.roundEventLog.bidding.humanDeal1.length)
-            ? this.roundEventLog.bidding.humanDeal1
-            : ((this.deal1Hands && this.deal1Hands[humanSeat] && this.deal1Hands[humanSeat].length)
-                ? this.deal1Hands[humanSeat].map(c => `${c.rank}${c.suit}`)
-                : []);
-        if (!deal1Cards.length && this.trickSnapshots && this.trickSnapshots[0] && this.trickSnapshots[0].hands && this.trickSnapshots[0].hands[humanSeat]) {
-            deal1Cards = this.trickSnapshots[0].hands[humanSeat].slice(0, 4).map(c => `${c.rank}${c.suit}`);
-        }
-        if (!deal1Cards.length) {
-            let played = [];
-            for (let trk of (this.roundTricks || [])) {
-                if (trk.plays) {
-                    let hp = trk.plays.find(p => p.player === humanSeat);
-                    if (hp && hp.card) played.push(`${hp.card.rank}${hp.card.suit}`);
-                }
-            }
-            if (played.length > 0) deal1Cards = played.slice(0, 4);
-        }
-
-        if (this.roundEventLog && this.roundEventLog.bidding) {
-            this.roundEventLog.bidding.parPoints = parPoints;
-            this.roundEventLog.bidding.winner = this.highestBidder;
-            this.roundEventLog.bidding.contract = this.currentBid;
-            this.roundEventLog.bidding.trumpSuit = this.trumpSuit;
-            if (!Array.isArray(this.roundEventLog.bidding.humanDeal1)) this.roundEventLog.bidding.humanDeal1 = [];
-            if (!this.roundEventLog.bidding.humanDeal1.length && deal1Cards.length) {
-                this.roundEventLog.bidding.humanDeal1 = deal1Cards;
-            }
-        }
-
-        let d1HonorPts = deal1Cards.reduce((acc, cStr) => {
-            if (typeof cStr !== 'string' || cStr.length < 2) return acc;
-            let r = cStr.slice(0, -1);
-            return acc + (r === 'J' ? 3 : (r === '9' ? 2 : ((r === 'A' || r === '10') ? 1 : 0)));
-        }, 0);
-
-        let deal2Cards = (this.deal2Hands && this.deal2Hands[humanSeat]) ? this.deal2Hands[humanSeat].map(c => `${c.rank}${c.suit}`) : [];
-        let humanBid = (this.playerBids && this.playerBids[humanSeat] && this.playerBids[humanSeat] !== 'Pass') ? parseInt(this.playerBids[humanSeat]) : null;
-        let pNames = this.playerNames || ((typeof playerCustomNames !== 'undefined' && playerCustomNames) ? playerCustomNames : COMPASS_FULL);
-        let bidderName = (this.highestBidder >= 0 ? (pNames[this.highestBidder] || COMPASS_FULL[this.highestBidder]) : null) || `Player ${this.highestBidder}`;
-
-        let biddingRating = "Optimal";
-        let biddingSummary = "";
-
-        if (isHumanBidWinner && humanBid) {
-            if (d1HonorPts >= 5) {
-                biddingRating = isHi ? "उत्कृष्ट आक्रामक बोली" : "Optimal Aggressive Bid";
-                biddingSummary = isHi
-                    ? `शुरुआती हाथ में ${d1HonorPts} अंक [${deal1Cards.join(', ')}] के साथ ${humanBid} की बोली लगाना बहुत मजबूत और रणनीतिक निर्णय था।`
-                    : `Holding ${d1HonorPts} initial honor points [${deal1Cards.join(', ')}], bidding ${humanBid} was an optimal, high-equity contract that established winning board control.`;
-            } else if (d1HonorPts >= 3) {
-                biddingRating = isHi ? "संतुलित बोली" : "Calculated Bid";
-                biddingSummary = isHi
-                    ? `हाथ में ${d1HonorPts} अंक [${deal1Cards.join(', ')}] होने पर ${humanBid} की बोली साथी के सहयोग पर आधारित एक संतुलित दांव था।`
-                    : `Bidding ${humanBid} with ${d1HonorPts} points in hand [${deal1Cards.join(', ')}] was a calculated move, relying on partner support in the second deal.`;
-            } else {
-                biddingRating = isHi ? "अत्यधिक आक्रामक बोली" : "Aggressive Overbid";
-                biddingSummary = isHi
-                    ? `हाथ में केवल ${d1HonorPts} अंक [${deal1Cards.join(', ')}] होने के बावजूद ${humanBid} की बोली अधिक जोखिम भरी साबित हुई।`
-                    : `Overextended Contract: Bidding ${humanBid} with only ${d1HonorPts} points [${deal1Cards.join(', ')}] left your team vulnerable to defensive counter-play.`;
-            }
-        } else {
-            if (d1HonorPts <= 2) {
-                biddingRating = isHi ? "अनुशासित पास" : "Disciplined Pass";
-                biddingSummary = isHi
-                    ? `हाथ में केवल ${d1HonorPts} अंक [${deal1Cards.join(', ')}] होने के कारण ${bidderName} की ${this.currentBid} बोली के सामने पास करना सबसे सुरक्षित रक्षात्मक निर्णय था।`
-                    : `Disciplined Pass: Holding only ${d1HonorPts} trick point [${deal1Cards.join(', ')}], passing against ${bidderName}'s ${this.currentBid} contract was the optimal play, preventing severe penalties.`;
-            } else if (d1HonorPts >= 5) {
-                biddingRating = isHi ? "सतर्क पास" : "Conservative Pass";
-                biddingSummary = isHi
-                    ? `हाथ में ${d1HonorPts} अंक [${deal1Cards.join(', ')}] होने पर भी पास करके आपने बड़े पत्तों को रक्षात्मक जाल के लिए सुरक्षित रखा।`
-                    : `Conservative Pass: Holding ${d1HonorPts} trick points [${deal1Cards.join(', ')}], passing conserved high honors to trap opponents during card play.`;
-            } else {
-                biddingRating = isHi ? "संतुलित पास" : "Solid Defensive Pass";
-                biddingSummary = isHi
-                    ? `हाथ में [${deal1Cards.join(', ')}] (${d1HonorPts} अंक) के साथ पास करना खेल की गति के अनुसार सही निर्णय था।`
-                    : `Holding [${deal1Cards.join(', ')}] (${d1HonorPts} pts), passing against ${bidderName}'s ${this.currentBid} contract preserved cards for defense.`;
-            }
-        }
-
-        let biddingAuditData = {
-            rating: biddingRating,
-            summary: biddingSummary,
-            deal1_cards: deal1Cards,
-            deal2_cards: deal2Cards,
-            human_bid: isHumanBidWinner ? (humanBid || 'Pass') : 'Pass',
-            is_contractor: isHumanBidWinner,
-            contractor_name: bidderName,
-            contract_bid: this.currentBid,
-            par_points: parPoints,
-            ev: parPoints
-        };
-
-        // 5. Deterministic Partner Synergy Rating (0–100%)
-        let synergyScore = 70;
-        for (let t of this.roundTricks) {
-            if (t.winningPlayer === humanSeat) {
-                let partnerSeat = (humanSeat + 2) % 4;
-                let pPlay = t.plays ? t.plays.find(p => p.player === partnerSeat) : null;
-                if (pPlay && pPlay.card && pPlay.card.value > 0) {
-                    synergyScore += pPlay.card.value * 4;
-                }
-            } else if (t.winningTeam !== ((humanSeat === 1 || humanSeat === 3) ? 2 : 1)) {
-                let partnerSeat = (humanSeat + 2) % 4;
-                let pPlay = t.plays ? t.plays.find(p => p.player === partnerSeat) : null;
-                if (pPlay && pPlay.card && pPlay.card.value > 0) {
-                    synergyScore -= pPlay.card.value * 4;
-                }
-            }
-        }
-        if (this.roundSuccess) synergyScore += 8;
-        else synergyScore -= 6;
-        synergyScore = Math.max(35, Math.min(96, Math.round(synergyScore)));
-
-        let synergyNote = "";
-        if (synergyScore >= 80) {
-            synergyNote = isHi 
-                ? "उत्कृष्ट तालमेल: साथी ने आपकी चालों का पूरा समर्थन किया और सही समय पर अंक देकर टीम को मजबूत किया।"
-                : "Outstanding Harmony: Partner supported your leads accurately, feeding point-scoring cards on secured tricks and conserving trumps.";
-        } else if (synergyScore >= 60) {
-            synergyNote = isHi 
-                ? "संतुलित साझेदारी: बुनियादी तालमेल अच्छा रहा, हालांकि कुछ चालों में समन्वय और बेहतर हो सकता था।"
-                : "Solid Partnership: Good foundational coordination on early leads; maintained steady defensive pressure.";
-        } else {
-            synergyNote = isHi 
-                ? "तालमेल की कमी: रंगों में तालमेल न बैठने के कारण विरोधियों को हुकुम से अंक काटने का अवसर मिला।"
-                : "Coordination Gap: Leads were fragmented across suits, allowing opponents to cut in with intermediate trumps and capture high honors.";
-        }
-
-        // 6. Bot Locker Room Reaction
-        let botSpeaker = "Saboteur (West)";
-        let botTaunt = "";
-        if (this.roundSuccess) {
-            botSpeaker = "Wingman (North)";
-            botTaunt = `Textbook teamwork! Our ${this.trumpSuit || 'trump'} control shut down East and West cleanly.`;
-        } else {
-            botSpeaker = "Striker (East)";
-            botTaunt = `We had trump defense mapped from Trick 1—breaking your ${this.currentBid} contract was inevitable.`;
-        }
-
-        // 7. Causal Ledger
-        let auditLedger = {
-            bidding: {
-                rating: biddingRating,
-                par_points: parPoints,
-                contract: this.currentBid,
-                deal1_cards: deal1Cards,
-                deal2_cards: deal2Cards,
-                human_bid: isHumanBidWinner ? (humanBid || 'Pass') : 'Pass',
-                is_contractor: isHumanBidWinner,
-                summary: biddingSummary
-            },
-            inflection_point: {
-                trick_number: bestInflectionTrick || 1,
-                card_played: bestCardPlayed || '',
-                optimal_card: bestOptimalCard || bestCardPlayed || '',
-                regret_pts: Math.round(maxRegret * 10) / 10,
-                win_pace_drop: winProbDropStr,
-                explanation: bestInflectionDetail
-            },
-            partner_synergy: {
-                score: synergyScore,
-                note: synergyNote
-            },
-            grounding_facts: {
-                bidding_winner: this.highestBidder,
-                bidding_team: bidTeam,
-                trump_suit: this.trumpSuit,
-                trump_revealed: this.trumpRevealed,
-                t1_points: this.t1TrickPts,
-                t2_points: this.t2TrickPts,
-                success: this.roundSuccess
-            }
-        };
-
-        return {
-            blunders: this.humanBlunders,
-            pace_graph: paceGraph,
-            turning_point: turningPointData,
-            bidding_audit: biddingAuditData,
-            partner_synergy: { score: synergyScore, note: synergyNote },
-            bot_locker_room: { speaker: botSpeaker, taunt: botTaunt },
-            audit_ledger: auditLedger,
-            event_log: this.roundEventLog
-        };
-    }
-
     calculateRoundScore() {
         let bidTeam = (this.highestBidder === 0 || this.highestBidder === 2) ? 1 : 2;
         let bidTeamPts = bidTeam === 1 ? this.t1TrickPts : this.t2TrickPts;
@@ -1517,19 +966,6 @@ export class TwentyEightEngine {
         if (!autoEndReveal) {
             this.justRevealedInCurrentTrick = true;
             this.justRevealedByPlayer = requesterIndex;
-            const humanSeatRev = (typeof mySeat !== 'undefined' && mySeat !== 99 && mySeat >= 0 && mySeat < 4) ? mySeat : 0;
-            if (requesterIndex === humanSeatRev) {
-                let trickPts = this._countPointsInTrick();
-                let currentWinner = this._getCurrentTrickWinner();
-                let partnerWinning = currentWinner && currentWinner.player === ((humanSeatRev + 2) % 4);
-                if (trickPts <= 1 || partnerWinning) {
-                    this.pendingPrematureReveal = {
-                        trickNum: this.roundTricks.length + 1,
-                        trickPoints: trickPts,
-                        partnerWinning: partnerWinning
-                    };
-                }
-            }
             if (!this.trumpRevealEvent) {
                 this.trumpRevealEvent = {
                     trickNum: this.roundTricks.length + 1,

@@ -21,7 +21,7 @@
 <script defer src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.1/vanilla-tilt.min.js"></script>
 
-    <link rel="stylesheet" href="src/styles/main.css?v=4.6.0">
+    <link rel="stylesheet" href="src/styles/main.css?v=4.7.0">
 </head>
 <body class="game-shell">
 <div id="game-toast-container" role="status" aria-live="polite"></div>
@@ -428,67 +428,7 @@
         <span id="trc-toggle-label">View tactical analysis</span>
         <span id="trc-toggle-arrow">▾</span>
     </button>
-    <div id="end-coach-box" class="tactical-report-card" style="display:none;">
-        <!-- Header: AI Grandmaster Coach & Glowing Grade Badge -->
-        <div class="trc-header">
-            <div class="trc-title-group">
-                <span class="trc-icon">♠</span>
-                <div>
-                    <div id="end-coach-title" class="trc-main-title">Round analysis</div>
-                    <div class="trc-subtitle">Bidding, key plays and teamwork</div>
-                </div>
-            </div>
-            <div id="end-coach-grade-badge" class="trc-grade-badge">--</div>
-        </div>
-
-        <!-- Section 1: Phase 1 4-Card Bidding Audit -->
-        <div class="trc-section" id="trc-bidding-section">
-            <div class="trc-section-header">
-                <span class="trc-sec-title">Opening bid</span>
-                <span id="trc-bidding-pill" class="trc-pill pill-optimal">--</span>
-            </div>
-            <div id="trc-bidding-cards" class="trc-cards-row"></div>
-            <div id="trc-bidding-summary" class="trc-body-text"></div>
-        </div>
-
-        <!-- Section 2: Critical Turning Point Mini-Replay -->
-        <div class="trc-section trc-inflection" id="trc-turning-point-section">
-            <div class="trc-section-header">
-                <span id="trc-tp-title" class="trc-sec-title">Key play</span>
-                <span id="trc-tp-drop-badge" class="trc-pill pill-drop">--</span>
-            </div>
-            <div class="trc-replay-row">
-                <div class="trc-card-compare">
-                    <span class="trc-card-label">Played</span>
-                    <div id="trc-played-card" class="trc-mini-card" style="display:none;"></div>
-                </div>
-                <div class="trc-arrow">➔</div>
-                <div class="trc-card-compare">
-                    <span class="trc-card-label">Suggested</span>
-                    <div id="trc-optimal-card" class="trc-mini-card" style="display:none;"></div>
-                </div>
-            </div>
-            <div id="trc-tp-explanation" class="trc-body-text"></div>
-        </div>
-
-        <!-- Section 3: Partner Synergy -->
-        <div class="trc-footer-grid">
-            <div class="trc-synergy-box">
-                <div class="trc-synergy-header">
-                    <span>Partner Synergy</span>
-                    <span id="trc-synergy-score" class="trc-synergy-pct">--%</span>
-                </div>
-                <div class="trc-progress-track">
-                    <div id="trc-synergy-bar" class="trc-progress-fill" style="width:0%;"></div>
-                </div>
-                <div id="trc-synergy-note" class="trc-micro-text"></div>
-            </div>
-        </div>
-
-        <!-- Hidden legacy compatibility hooks -->
-        <div id="end-coach-text" style="display:none;"></div>
-        <div id="end-coach-verdict-badge" style="display:none;"></div>
-    </div>
+    <div id="end-coach-box" class="tactical-report-card" style="display:none;"></div>
     <p id="waiting-next" data-hi="अगला दौर होस्ट शुरू करेगा।" hidden>Waiting for the host to deal again…</p>
     <button type="button" id="next-round-btn" class="menu-btn primary-gold" style="justify-content:center; margin:0 auto;" onclick="ui.startNewRound()">Deal Next Round</button>
 </div>
@@ -569,7 +509,7 @@
         var game = null;
         var ui = null;
     </script>
-    <script type="module" src="src/main.js?v=4.6.0"></script>
+    <script type="module" src="src/main.js?v=4.7.0"></script>
 <!-- ==================== HONOR TRACKER DRAWER ==================== -->
 <div id="tracker-drawer">
     <div class="tracker-header">

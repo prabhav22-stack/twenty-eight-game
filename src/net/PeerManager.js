@@ -84,6 +84,7 @@ export class PeerManager {
             // Only completed tricks are public. A rejoining player needs these
             // to reconstruct the tracker and the last-trick view.
             roundTricks: (masterEngine.roundTricks || []).map(t => ({
+                activeTrump: t.activeTrump, revealedBy: t.revealedBy,
                 trickNum: t.trickNum, leader: t.leader, winningPlayer: t.winningPlayer,
                 winningTeam: t.winningTeam, points: t.points, winningCard: t.winningCard,
                 t1TotalAfter: t.t1TotalAfter, t2TotalAfter: t.t2TotalAfter,

@@ -1,6 +1,6 @@
 /**
  * BackendAPI - Client for Python Serverless Backend
- * Provides non-blocking API calls for bot math, bot brains, bidding, and LLM-grounded round recaps.
+ * Provides non-blocking API calls for bot math, bot brains, and bidding.
  */
 async function fetchJsonWithTimeout(url, body, timeoutMs) {
     let timer = null;
@@ -61,23 +61,5 @@ export const BackendAPI = {
             void_suits: voidSuits,
             difficulty: diff
         }, 2000);
-    },
-    async getRecap(biddingWinner, contract, biddingTeam, t1Pts, t2Pts, success, trumpSuit, pairDeclared, language, tricks, trumpRevealEvent, customNames, telemetry) {
-        return fetchJsonWithTimeout('/api/recap', {
-            bidding_winner: biddingWinner,
-            contract: contract,
-            bidding_team: biddingTeam,
-            t1_pts: t1Pts,
-            t2_pts: t2Pts,
-            success: success,
-            trump_suit: trumpSuit,
-            pair_declared: pairDeclared,
-            language: language || 'en',
-            tricks: tricks || [],
-            trump_reveal_event: trumpRevealEvent || null,
-            custom_names: customNames || null,
-            telemetry: telemetry || null,
-            event_log: (telemetry && telemetry.event_log) ? telemetry.event_log : null
-        }, 7500);
     }
 };

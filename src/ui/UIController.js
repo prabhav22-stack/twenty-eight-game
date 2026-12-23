@@ -5,7 +5,6 @@ const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)')
  */
 import { RenderQueue } from './RenderQueue.js';
 import { playSound, triggerHaptic, getAudioContext } from './AudioHaptics.js';
-import { BackendAPI } from '../net/BackendAPI.js';
 import { toggleTacticalReportCard, renderTacticalReportCard, showGameToast } from './TacticalModal.js';
 import { updateTopCompassBar, sendNetMessage, broadcastNetMessage } from '../net/network.js';
 import { I18N, currentLang, SUIT_FULL_NAMES } from './i18n.js';
@@ -23,16 +22,22 @@ export function getTurnDurationMs(engine, seat) {
 
 // A single face template for both the hand and the center of the table.
 // Keep the index separate so it remains readable in a tightly fanned hand.
+const suitPaths = {
+    '♥': 'M12 22C10 19 1 13 1 7.8C1 1.6 8 .1 12 5.4C16 .1 23 1.6 23 7.8C23 13 14 19 12 22Z',
+    '♦': 'M12 0L21 12L12 24L3 12Z',
+    '♠': 'M12 1C9 5 1 10 1 15C1 20 7 22 11 17Q11 21 7 23H17Q13 21 13 17C17 22 23 20 23 15C23 10 15 5 12 1Z',
+    '♣': 'M9 10A5.3 5.3 0 1 1 15 10A5.6 5.6 0 1 1 13 17Q13 21 17 23H7Q11 21 11 17A5.6 5.6 0 1 1 9 10Z'
+};
+
 function cardFace({rank, suit, value}) {
-    const index = `<span>${rank}</span><span class="corner-suit">${suit}</span>`;
-    const court = ['J', 'K', 'Q'].includes(rank);
-    const art = rank === 'J' ? '<img class="jack-art" src="/src/ui/court.svg" alt="" draggable="false">' : '';
-    return `
-        ${value > 0 ? `<div class="card-pt-badge">+${value}</div>` : ''}
-        <div class="card-corner">${index}</div>
-        ${art}<div class="card-center-suit${court ? ' court-suit' : ''}">${suit}</div>
-        <div class="card-corner bottom">${index}</div>
-    `;
+    const pip = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${suitPaths[suit]}"/></svg>`;
+    const index = `<span>${rank}</span>${pip}`;
+    return `<div class="face-print" aria-hidden="true">
+        <div class="face-index">${index}</div>
+        <div class="face-pip">${pip}</div>
+        <div class="face-index reverse">${index}</div>
+        ${value > 0 ? `<span class="face-points">+${value}</span>` : ''}
+    </div>`;
 }
 
 export class UIController {
@@ -843,12 +848,15 @@ export class UIController {
             const name = this.playerNames[winner.player];
             const { rank, suit } = winner.card;
             const lead = this.engine.leadSuit || this.engine.trickCards[0].card.suit;
-            const summary = JSON.stringify([status, name, rank, suit, lead, pts]);
+            const side = mySeat === 99 ? (winner.player % 2 ? 'E + W' : 'N + S')
+                : winner.player === mySeat ? (hi ? 'आप' : 'You')
+                : winner.player % 2 === mySeat % 2 ? (hi ? 'साथी' : 'Partner') : (hi ? 'विरोधी' : 'Opponent');
+            const summary = JSON.stringify([status, side, name, rank, suit, lead, pts]);
             const cluster = document.getElementById('trick-meta-cluster');
             if (cluster.dataset.summary !== summary || winPill.style.display === 'none') {
                 cluster.dataset.summary = summary;
                 winPill.style.display = 'flex';
-                winPill.innerHTML = `<span class="leader-copy"><small>${status}</small>
+                winPill.innerHTML = `<span class="leader-copy"><small>${status}${side === name ? '' : ` · ${side}`}</small>
                     <strong>${this._escapeHtml(name)}</strong></span>
                     <span class="trick-winner-card-badge ${'♥♦'.includes(suit) ? 'red' : ''}">${rank}${suit}</span>`;
                 ptsPill.innerHTML = `<span>${hi ? 'चाल' : 'Led'} <b class="${'♥♦'.includes(lead) ? 'red' : ''}">${lead}</b></span>
@@ -1207,6 +1215,8 @@ export class UIController {
         div.style.opacity = '1';
         div.style.visibility = 'visible';
         div.innerHTML = cardFace(card);
+        div.setAttribute('role', 'img');
+        div.setAttribute('aria-label', `${this.playerNames[pIndex]} · ${card.rank} ${I18N[currentLang].suits[card.suit]}`);
         table.appendChild(div);
 
         // Percent offsets stay correct if the phone rotates mid-trick.
@@ -2342,7 +2352,7 @@ export class UIController {
             nextRoundBtn.style.display = isHost ? 'inline-flex' : 'none';
         }
 
-        // AI Tactical Card: Hidden by default, toggled via dedicated button!
+        // Each deal opens with its own collapsed report.
         const coachBox = document.getElementById('end-coach-box');
         if (coachBox) coachBox.style.display = 'none';
 
@@ -2352,58 +2362,18 @@ export class UIController {
             toggleBtn.setAttribute('aria-expanded', 'false');
             const label = document.getElementById('trc-toggle-label');
             const arrow = document.getElementById('trc-toggle-arrow');
-            if (label) label.innerText = t.viewTacticalAnalysis || (isHi ? '🧠 AI सामरिक विश्लेषण देखें' : '🧠 View AI Tactical Analysis');
+            if (label) label.innerText = t.viewTacticalAnalysis || (isHi ? 'सामरिक विश्लेषण देखें' : 'View Tactical Analysis');
             if (arrow) arrow.innerText = '▾';
         }
 
-        let telemetry = null;
-        try {
-            telemetry = this.engine.getRoundTelemetry();
-        } catch (err) {
-            console.warn('[showEndModal] getRoundTelemetry fallback:', err);
-        }
-        // Pre-render immediately with client-computed telemetry
-        try {
-            this.renderTacticalReportCard(null, telemetry);
-        } catch (err) {
-            console.warn('[showEndModal] renderTacticalReportCard error:', err);
-        }
-
-        const recapRoundId = this.engine.roundId || 1;
-        BackendAPI.getRecap(
-            this.engine.highestBidder,
-            this.engine.currentBid,
-            bidTeam,
-            this.engine.t1TrickPts,
-            this.engine.t2TrickPts,
-            this.engine.roundSuccess,
-            this.engine.trumpSuit,
-            this.engine.pairDeclared,
-            currentLang,
-            this.engine.roundTricks || [],
-            this.engine.trumpRevealEvent || null,
-            playerCustomNames || [],
-            telemetry
-        ).then(res => {
-            if (res && (this.engine.roundId || 1) === recapRoundId && this.engine.phase === 'ROUND_OVER') {
-                try {
-                    this.renderTacticalReportCard(res, telemetry);
-                } catch (err) {
-                    console.warn('[showEndModal] recap renderTacticalReportCard error:', err);
-                }
-            }
-        }).catch(() => {
-            // Pre-render already visible
-        });
+        renderTacticalReportCard(this.engine, currentLang, mySeat, this.playerNames);
     }
 
     toggleTacticalReportCard() {
         return toggleTacticalReportCard(this.engine, currentLang, I18N);
     }
 
-    renderTacticalReportCard(res, telemetry) {
-        return renderTacticalReportCard(this.engine, currentLang, I18N, res, telemetry);
-    }
+
 }
 
 
