@@ -102,6 +102,8 @@ button:focus-visible, input:focus-visible {outline:3px solid #83e8cf;outline-off
 #board::before {content:"";position:absolute;inset:6% 5% 7%;border:1px solid #f5d3963d;box-shadow:0 0 0 5px #04262030,0 0 0 6px #f5d39621,inset 0 0 40px #02171630;border-radius:48% / 50%;pointer-events:none}
 #casino-ring {border:1px solid #ffdc9b40;outline:1px dashed #ffdc9b40;outline-offset:6px}
 .card {font-family:Georgia,serif;border-radius:8px;background:linear-gradient(135deg,#fffef9,#f9f4e8);box-shadow:0 4px 10px #00181170,inset 0 0 0 1px #d5ceb9}
+.card-corner {font-size:clamp(15px,2.3vh,22px)}
+.card-center-suit {font-size:clamp(22px,4vh,40px)}
 .card.card-back {
     border:2px solid #ebd7ac;
     background:repeating-linear-gradient(45deg,#eac87b33 0 1px,transparent 1px 7px),repeating-linear-gradient(-45deg,#eac87b33 0 1px,transparent 1px 7px),linear-gradient(135deg,#20536a,#0d263f);
@@ -147,6 +149,8 @@ button:focus-visible, input:focus-visible {outline:3px solid #83e8cf;outline-off
     .club-panel .config-label {font-size:11px;margin-bottom:6px}
     .club-panel .menu-btn {min-height:44px}
     .club-panel .diff-pill {font-size:13px}
+    .card-corner {font-size:14px}
+    .card-center-suit {font-size:23px}
     #board::before {inset:5% 3%;border-radius:50% / 29%}
 }
 @media(max-height:740px) and (max-width:850px) {
@@ -159,6 +163,7 @@ button:focus-visible, input:focus-visible {outline:3px solid #83e8cf;outline-off
 
 .my-cards-row .card.playable:focus-visible {outline:3px solid #8effe3;outline-offset:2px;z-index:105!important;translate:0 -12px}
 @media(max-width:680px) {
+    .my-cards-row.dense-hand .card-center-suit {left:46%}
 }
 @media(min-width:900px) and (min-height:700px) {
     #board .player-badge {font-size:12px;padding:5px 11px}
@@ -183,6 +188,7 @@ button:focus-visible, input:focus-visible {outline:3px solid #83e8cf;outline-off
 .bid-actions {display:flex;gap:8px}
 #bid-range {width:33%;color:#ffdf9c}
 #bid-range[hidden] {display:none}
+.my-cards-row.dense-hand .card-pt-badge {top:auto;bottom:4px;left:4px;right:auto;font-size:9px}
 @media(orientation:landscape) and (max-height:540px) and (min-width:560px) {
     #start-screen {padding:0 3vw 8px}
     .club-nav {padding:4px 0}
@@ -240,6 +246,9 @@ body.game-shell {--panel:linear-gradient(155deg,#113b36,#061e1e 78%);--edge:1px 
 #board .my-cards-row .card {padding:calc(var(--card-w) * .074);border:1px solid #dccfb5;box-shadow:0 2px 0 #c6b99e,0 5px 11px #00131166}
 #board .my-cards-row .card.playable {border-color:#ffdd91;box-shadow:0 2px #c79947,0 5px 13px #00110e88}
 #board .my-cards-row .card.playable:hover:not(.dragging-card) {transform:translateY(-12px) rotate(var(--rot))!important;box-shadow:0 0 0 2px #ffe7ac,0 10px 18px #001d18aa}
+.my-cards-row .card-corner {font-size:clamp(14px,calc(var(--card-w) * .26),23px);line-height:.95}
+.my-cards-row .card-center-suit {font-size:calc(var(--card-w) * .48)}
+#board .my-cards-row .card-pt-badge {inset:auto auto 5px 5px;background:#f5e7c6;border:0;box-shadow:none;font:700 clamp(9px,calc(var(--card-w) * .14),12px) var(--club-font)}
 #board .my-cards-row .is-trump-card {border-color:#e4ae47;box-shadow:0 2px #dc9e35,inset 0 0 0 2px #efc36b}
 #board .is-trump-card::after {content:'◆';inset:4px 4px auto auto;transform:none;border-radius:50%;font-size:9px;padding:1px 3px}
 #bottom-action-row {bottom:calc(var(--card-h) + max(14px,env(safe-area-inset-bottom)) + 34px);gap:8px}
@@ -294,6 +303,7 @@ body:has(:is(#trump-modal,#bid-modal)[style*="display: block"]) #trick-meta-clus
     #bottom-action-row {bottom:calc(var(--card-h) + 27px + env(safe-area-inset-bottom));gap:4px}
     #your-turn-banner.visible {font-size:11px;padding:5px 8px;letter-spacing:0}
     #trump-modal .suit-picker-btn {height:92px}
+    #board .my-cards-row .card-pt-badge {left:3px;bottom:4px}
 }
 @media(max-height:540px) {
     #trump-modal .suit-picker-btn {height:70px;gap:2px}
@@ -309,6 +319,8 @@ body:has(:is(#trump-modal,#bid-modal)[style*="display: block"]) #trick-meta-clus
 #trump-bid,#bid-modal-title {padding-inline:24px}
 #board .my-cards-row .card.is-trump-card::after {content:'♛';inset:3px 4px auto auto;color:#624411;background:#f5d58a;font:13px Georgia}
 #board .my-cards-row .card.is-trump-card {box-shadow:inset 0 0 0 2px #efc36b,0 4px 10px #00141470!important}
+#board .my-cards-row .card:not(:last-child) .card-corner.bottom {visibility:hidden}
+#board .my-cards-row .card.is-trump-card .card-center-suit {text-decoration:underline;text-decoration-color:#c4892a;text-underline-offset:2px}
 #board .my-cards-row .card.playable:focus-visible {translate:0 -7px}
 #board .my-cards-row .card.playable.dragging-card {z-index:280!important}
 #bottom-action-row .action-btn-container:not(:has(button[style*="display: block"])) {display:none}
@@ -343,6 +355,9 @@ body:has(:is(#bid-modal,#trump-modal)[style*="display: block"]) #board :is(#play
 @media(orientation:landscape) and (max-height:540px) {
     #bottom-action-row {bottom:calc(var(--card-h) + 27px + env(safe-area-inset-bottom))}
     #board #player-bottom {bottom:5px!important}
+    #board .my-cards-row .card-corner {font-size:13px}
+    #board .my-cards-row .card-center-suit {font-size:20px}
+    #board .my-cards-row .card-pt-badge {font-size:9px;padding:0 2px}
     #board #player-top .opp-cards-row {margin-top:2px}
     #board #player-top .player-badge {font-size:10px;padding:2px 8px}
     #bid-modal .modal-bid-history-row {margin-block:2px}

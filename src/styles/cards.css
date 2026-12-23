@@ -9,6 +9,23 @@
 }
 .card.red { color: var(--suit-red); }
 .card.black { color: var(--suit-black); }
+.card-corner { display: flex; flex-direction: column; align-items: center; line-height: 0.88; font-size: clamp(0.72rem, 1.8vh, 0.88rem); z-index: 2; width: max-content; }
+.card-corner .corner-suit { font-size: 0.72em; margin-top: 1px; }
+.card-corner.bottom { align-self: flex-end; transform: rotate(180deg); }
+.card-pt-badge {
+    position: absolute; top: 3px; right: 3px; z-index: 10;
+    background: rgba(229, 193, 88, 0.35); border: 1px solid rgba(158, 120, 24, 0.6);
+    color: #713f12; font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 0.52rem; font-weight: 800; padding: 1px 3px; border-radius: 4px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.25); pointer-events: none;
+}
+.trick-card .card-pt-badge {
+    top: 3px; right: 3px;
+}
+.card-center-suit {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    font-size: clamp(1.3rem, 3.8vh, 1.9rem); opacity: 0.9; pointer-events: none;
+}
 .card-back {
     background: repeating-linear-gradient(45deg, rgba(229,193,88,0.14) 0px, rgba(229,193,88,0.14) 2px, transparent 2px, transparent 8px),
                 radial-gradient(circle, #7f1d1d 0%, #3b0707 100%);

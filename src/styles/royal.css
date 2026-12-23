@@ -235,6 +235,8 @@ button {touch-action:manipulation}
 #board:has(.trick-card) #casino-ring>div {visibility:hidden}
 #board .trick-card.partner-card {border-color:var(--mint);box-shadow:0 0 0 1px #59adad,0 4px 12px #00142866}
 #board .my-cards-row .card {background:linear-gradient(130deg,#fffefa,#fff6e6);font-weight:bold}
+#board .my-cards-row .card-corner .corner-suit {font-size:.87em}
+#board .my-cards-row .card-center-suit {opacity:1}
 #board .my-cards-row .card.dragging-card {transition:none;transform:var(--drag)!important}
 #board .card-back,#dramatic-reveal .card-back {
     background:#0c2136 url('../ui/deck.svg') center/100% 100% no-repeat;
@@ -273,6 +275,8 @@ button {touch-action:manipulation}
     #board .player-badge {font-size:12px;padding:5px 9px;max-width:43vw}
     #trick-meta-cluster>div {font-size:11px;padding:5px 8px}
     #your-turn-banner.visible {font-size:12px;padding:6px 9px}
+    #board .trick-card .card-corner {font-size:15px}
+    #board .my-cards-row .card-corner {font-size:clamp(15px,4.4vw,18px)}
 }
 @media(max-height:540px) {
     #compass-bar .bar-icon-btn {min-height:28px}
@@ -280,6 +284,7 @@ button {touch-action:manipulation}
     #board .player-badge {font-size:11px;padding:3px 8px}
     #trick-meta-cluster>div {font-size:10px;padding:3px 6px}
     #your-turn-banner.visible {font-size:11px;padding:4px 7px}
+    #board .my-cards-row .card-corner {font-size:13px}
     #start-screen .royal-fan {margin-bottom:12px}
 }
 @media(max-width:360px) {
@@ -319,6 +324,8 @@ body.game-shell {padding-bottom:0}
 @media(max-width:600px) and (orientation:portrait) {
     #board #player-bottom {bottom:max(15px,var(--sab))!important}
     #bottom-action-row {bottom:calc(var(--card-h) + max(46px,32px + var(--sab)))}
+    #board .card-corner {line-height:1}
+    #board .my-cards-row .card-center-suit {font-size:calc(var(--card-w) * .4);left:54%}
     body:has(:is(#bid-modal,#trump-modal)[style*="display: block"]) #board :is(#player-left,#player-right) {visibility:hidden}
 }
 @media(max-height:540px) and (orientation:landscape) {
@@ -383,6 +390,16 @@ body.game-shell {padding-bottom:0}
     }
 }
 
+/* Traditional court insignia, with a plain suit in the smallest hands. */
+@media(min-width:720px) and (min-height:600px) {
+    .court-suit::before,.court-suit::after {
+        content:"";position:absolute;left:22%;width:56%;aspect-ratio:2;background:#bd8e41;
+        clip-path:polygon(0 0,28% 40%,50% 0,72% 40%,100% 0,86% 80%,14% 80%,14% 90%,86% 90%,86% 100%,14% 100%);
+    }
+    .court-suit::before {bottom:100%}
+    .court-suit::after {top:100%;rotate:180deg}
+    #board .my-cards-row .card-corner.bottom {visibility:visible}
+}
 .game-toast {background:#0b1a30;color:#f3f7fe;overflow-wrap:anywhere}
 #game-toast-container {position:fixed;top:max(14px,var(--sat));z-index:3500}
 #compass-bar .bar-icon-btn:focus-visible,.my-cards-row .playable:focus-visible {outline-color:#ffda91}
@@ -625,9 +642,15 @@ body:has(#bid-modal[style*="display: block"]) #live-auction {display:none}
 }
 
 /* Playing surfaces and motion. */
+.jack-art {display:none}
+@media(min-width:720px) and (min-height:580px) {
+    .jack-art {display:block;position:absolute;inset:15% 22%;width:56%;height:70%;object-fit:contain;pointer-events:none}
+    .jack-art+.card-center-suit {display:none}
+}
 #board .card:not(.card-back) {background:linear-gradient(138deg,#fffefa 35%,#fff3d9);color:var(--suit-black)}
 #board .card.red {color:var(--suit-red)}
 #board .my-cards-row .card.playable {border-color:#ffe1a2;box-shadow:0 2px #bd995f,0 5px 13px #00171870}
+#board .trick-card .card-pt-badge {box-shadow:none;background:#ffeabc;border-color:#dfbe80;color:#693f11}
 #start-screen .name-field:focus-within svg {stroke:var(--mint)}
 .club-panel .config-input:focus {border-color:var(--mint);box-shadow:0 0 0 3px #80efcd1f;outline:none}
 #board .hand .player-badge {font-weight:700}
@@ -681,33 +704,6 @@ body:has(#end-modal[style*="display: block"]) #board::after {
 }
 @keyframes fill-score {from{scale:0 1}}
 
-/* Scale the print independently of the fan, shadows and keyboard focus. */
-#board .card:has(.face-print) {background:linear-gradient(145deg,#fff 40%,#f6f4ee);color:#102139}
-#board .card.red:has(.face-print) {color:#cb183c}
-#board .my-cards-row .card.unplayable {filter:brightness(.79) saturate(.78)!important}
-.face-print {position:absolute;inset:0;container-type:inline-size;pointer-events:none}
-.face-print svg {display:block;width:100%;height:auto}
-.face-index {position:absolute;top:5%;left:3%;width:30%;display:grid;justify-items:center;
-    font:700 32cqw/.98 Arial,sans-serif;letter-spacing:-.045em;font-variant-numeric:lining-nums}
-.face-index span {display:block;transform:scaleX(.9)}
-.face-index svg {width:23cqw;margin-top:2cqw}
-.face-index.reverse {transform:rotate(180deg);inset:auto 3% 5% auto}
-.face-pip {position:absolute;width:38%;left:50%;top:50%;transform:translate(-50%,-50%)}
-.face-points {position:absolute;bottom:5%;left:6%;border-radius:5px;background:#ffebbb;color:#704213;
-    font:700 clamp(9px,15cqw,15px)/1.35 Arial,sans-serif;padding:0 4cqw}
-.trick-card .face-points {inset:5% 6% auto auto}
-.my-cards-row .card:not(:last-child) .reverse {display:none}
-#board .my-cards-row .card-kbd-hint {top:-15px;bottom:auto}
-@container (max-width:66px) {
-    .face-index {width:36%;left:3%;font-size:37cqw}
-    .face-index svg {width:28cqw}
-    .face-index.reverse {display:none}
-    .face-pip {width:40%;left:55%;top:60%}
-    .my-cards-row .card:not(:last-child) .face-pip {width:37%;left:39%;top:63%}
-    .trick-card.pos-1 .face-index {left:auto;right:4%}
-    .trick-card.pos-1 .face-points {left:5%;right:auto}
-    .trick-card.pos-1 .face-pip {left:44%}
-}
 .round-note {font:500 13px/1.55 var(--club-font);padding:11px 2px;color:#d5e5e8;overflow-wrap:anywhere;border-bottom:1px solid #ffffff20}
 .round-note h4 {margin:0 0 5px;font:800 11px/1.4 var(--club-font);letter-spacing:.08em;text-transform:uppercase;color:#f6d695}
 .round-note b {color:#fff}

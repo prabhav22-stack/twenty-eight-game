@@ -22,22 +22,16 @@ export function getTurnDurationMs(engine, seat) {
 
 // A single face template for both the hand and the center of the table.
 // Keep the index separate so it remains readable in a tightly fanned hand.
-const suitPaths = {
-    '♥': 'M12 22C10 19 1 13 1 7.8C1 1.6 8 .1 12 5.4C16 .1 23 1.6 23 7.8C23 13 14 19 12 22Z',
-    '♦': 'M12 0L21 12L12 24L3 12Z',
-    '♠': 'M12 1C9 5 1 10 1 15C1 20 7 22 11 17Q11 21 7 23H17Q13 21 13 17C17 22 23 20 23 15C23 10 15 5 12 1Z',
-    '♣': 'M9 10A5.3 5.3 0 1 1 15 10A5.6 5.6 0 1 1 13 17Q13 21 17 23H7Q11 21 11 17A5.6 5.6 0 1 1 9 10Z'
-};
-
 function cardFace({rank, suit, value}) {
-    const pip = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${suitPaths[suit]}"/></svg>`;
-    const index = `<span>${rank}</span>${pip}`;
-    return `<div class="face-print" aria-hidden="true">
-        <div class="face-index">${index}</div>
-        <div class="face-pip">${pip}</div>
-        <div class="face-index reverse">${index}</div>
-        ${value > 0 ? `<span class="face-points">+${value}</span>` : ''}
-    </div>`;
+    const index = `<span>${rank}</span><span class="corner-suit">${suit}</span>`;
+    const court = ['J', 'K', 'Q'].includes(rank);
+    const art = rank === 'J' ? '<img class="jack-art" src="/src/ui/court.svg" alt="" draggable="false">' : '';
+    return `
+        ${value > 0 ? `<div class="card-pt-badge">+${value}</div>` : ''}
+        <div class="card-corner">${index}</div>
+        ${art}<div class="card-center-suit${court ? ' court-suit' : ''}">${suit}</div>
+        <div class="card-corner bottom">${index}</div>
+    `;
 }
 
 export class UIController {
