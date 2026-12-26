@@ -1,5 +1,5 @@
 // Twenty-Eight (28) Royal Casino - Service Worker
-const CACHE_NAME = 'twentyeight-v4.7.1';
+const CACHE_NAME = 'twentyeight-v4.8.0';
 
 const STATIC_ASSETS = [
   '/',

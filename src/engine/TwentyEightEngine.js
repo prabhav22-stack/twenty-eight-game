@@ -600,7 +600,14 @@ export class TwentyEightEngine {
             let diff = this.currentBid - oldBid;
             this.log(`👑 Player ${pIndex} declared Royal K-Q Pair! Target raised from ${oldBid} to ${this.currentBid} (+${diff} pts).`);
         }
-        this.lastPairDeclaration = { player: pIndex, team, oldBid, newBid: this.currentBid, suit: this.trumpSuit };
+        this.lastPairDeclaration = {
+            player: pIndex,
+            team,
+            oldBid,
+            newBid: this.currentBid,
+            suit: this.trumpSuit,
+            trickNum: (this.roundTricks || []).length + 1
+        };
     }
 
     canRevealTrump(pIndex) {
@@ -1087,6 +1094,21 @@ export class TwentyEightEngine {
         this.tricksWonByTeam = state.tricksWonByTeam || [0, 0];
         this.roundSuccess = state.roundSuccess; this.gamePointsWon = state.gamePointsWon;
         this.pairDeclared = !!state.pairDeclared; this.pairDeclaringTeam = state.pairDeclaringTeam;
+        if (Array.isArray(state.biddingHistory)) {
+            this.biddingHistory = state.biddingHistory.map(b => ({ player: b.player, bid: b.bid }));
+        }
+        if (state.lastPairDeclaration && typeof state.lastPairDeclaration === 'object') {
+            this.lastPairDeclaration = { ...state.lastPairDeclaration };
+        } else if (!this.pairDeclared) {
+            this.lastPairDeclaration = null;
+        }
+        if (state.trumpRevealEvent && typeof state.trumpRevealEvent === 'object' && this.trumpRevealed) {
+            this.trumpRevealEvent = { ...state.trumpRevealEvent };
+        }
+        if (this.phase === 'ROUND_OVER' && Array.isArray(state.myDeal1) && seatLocal !== 99 && seatLocal >= 0 && seatLocal < 4) {
+            if (!Array.isArray(this.deal1Hands) || this.deal1Hands.length !== 4) this.deal1Hands = [[], [], [], []];
+            this.deal1Hands[seatLocal] = state.myDeal1.map(c => ({ suit: c.suit, rank: c.rank, value: c.value, power: c.power }));
+        }
 
         if (!this.trumpRevealed && typeof ui !== 'undefined' && ui) ui.uiTrumpRevealed = false;
         if (this.phase !== 'ROUND_OVER' && typeof document !== 'undefined') {

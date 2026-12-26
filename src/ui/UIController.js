@@ -2346,9 +2346,12 @@ export class UIController {
             nextRoundBtn.style.display = isHost ? 'inline-flex' : 'none';
         }
 
-        // Each deal opens with its own collapsed report.
+        // Each deal opens collapsed and renders lazily on expand for zero-latency modal open.
         const coachBox = document.getElementById('end-coach-box');
-        if (coachBox) coachBox.style.display = 'none';
+        if (coachBox) {
+            coachBox.style.display = 'none';
+            coachBox.innerHTML = '';
+        }
 
         const toggleBtn = document.getElementById('toggle-tactical-card-btn');
         if (toggleBtn) {
@@ -2359,12 +2362,10 @@ export class UIController {
             if (label) label.innerText = t.viewTacticalAnalysis || (isHi ? 'सामरिक विश्लेषण देखें' : 'View Tactical Analysis');
             if (arrow) arrow.innerText = '▾';
         }
-
-        renderTacticalReportCard(this.engine, currentLang, mySeat, this.playerNames);
     }
 
     toggleTacticalReportCard() {
-        return toggleTacticalReportCard(this.engine, currentLang, I18N);
+        return toggleTacticalReportCard(this.engine, currentLang, I18N, mySeat, this.playerNames);
     }
 
 

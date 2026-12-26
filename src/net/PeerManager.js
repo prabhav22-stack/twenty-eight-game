@@ -81,6 +81,34 @@ export class PeerManager {
             gamePointsWon: masterEngine.gamePointsWon,
             pairDeclared: masterEngine.pairDeclared,
             pairDeclaringTeam: masterEngine.pairDeclaringTeam,
+            lastPairDeclaration: (masterEngine.pairDeclared && trumpRevealed && masterEngine.lastPairDeclaration && typeof masterEngine.lastPairDeclaration === 'object')
+                ? {
+                    player: masterEngine.lastPairDeclaration.player,
+                    team: masterEngine.lastPairDeclaration.team,
+                    oldBid: masterEngine.lastPairDeclaration.oldBid,
+                    newBid: masterEngine.lastPairDeclaration.newBid,
+                    suit: masterEngine.lastPairDeclaration.suit,
+                    trickNum: masterEngine.lastPairDeclaration.trickNum
+                }
+                : null,
+            trumpRevealEvent: (trumpRevealed && masterEngine.trumpRevealEvent && typeof masterEngine.trumpRevealEvent === 'object')
+                ? {
+                    trickNum: masterEngine.trumpRevealEvent.trickNum,
+                    player: masterEngine.trumpRevealEvent.player,
+                    seat: masterEngine.trumpRevealEvent.seat,
+                    suit: masterEngine.trumpRevealEvent.suit
+                }
+                : null,
+            biddingHistory: Array.isArray(masterEngine.biddingHistory)
+                ? masterEngine.biddingHistory
+                    .filter(b => b && typeof b === 'object')
+                    .map(b => ({ player: b.player, bid: b.bid }))
+                : [],
+            myDeal1: (masterEngine.phase === 'ROUND_OVER' && isValidPlayerSeat && Array.isArray(masterEngine.deal1Hands) && Array.isArray(masterEngine.deal1Hands[clientSeat]))
+                ? masterEngine.deal1Hands[clientSeat]
+                    .filter(c => c && typeof c === 'object')
+                    .map(c => ({ suit: c.suit, rank: c.rank, value: c.value, power: c.power }))
+                : null,
             // Only completed tricks are public. A rejoining player needs these
             // to reconstruct the tracker and the last-trick view.
             roundTricks: (masterEngine.roundTricks || []).map(t => ({

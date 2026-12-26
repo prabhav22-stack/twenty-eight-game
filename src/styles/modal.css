@@ -291,7 +291,7 @@
 
 /* ==================== TACTICAL REPORT CARD ==================== */
 #end-modal {
-    width: clamp(285px, min(94vw, 430px), 430px);
+    width: clamp(285px, min(94vw, 490px), 490px);
     max-height: calc(100dvh - 24px);
     overflow-y: auto;
     padding: clamp(10px, 1.8vh, 16px);

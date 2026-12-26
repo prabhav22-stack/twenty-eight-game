@@ -161,7 +161,16 @@ export class TwentyEightDDS {
         return t1Pts;
     }
 
-    static solveBuf(hands, turnPlayer, trickBuf, trickLen, trumpSuitIdx, trumpRevealed, alpha, beta, tt, depth = 0) {
+    static solveBuf(hands, turnPlayer, trickBuf, trickLen, trumpSuitIdx, trumpRevealed, alpha, beta, tt, depth = 0, budget = null) {
+        if (budget) {
+            if (budget.aborted) return 0;
+            budget.nodes = (budget.nodes || 0) + 1;
+            if ((budget.maxNodes && budget.nodes > budget.maxNodes) ||
+                ((budget.nodes & 1023) === 0 && budget.deadlineMs && budget.nowFn && budget.nowFn() >= budget.deadlineMs)) {
+                budget.aborted = true;
+                return 0;
+            }
+        }
         if (hands[0] === 0 && hands[1] === 0 && hands[2] === 0 && hands[3] === 0 && trickLen === 0) {
             return 0;
         }
@@ -239,7 +248,8 @@ export class TwentyEightDDS {
                     alpha - ptsForTeam1,
                     beta - ptsForTeam1,
                     tt,
-                    depth + 1
+                    depth + 1,
+                    budget
                 );
 
                 trickBuf[0].player = p0; trickBuf[0].cardId = c0;
@@ -247,6 +257,10 @@ export class TwentyEightDDS {
                 trickBuf[2].player = p2; trickBuf[2].cardId = c2;
                 trickBuf[3].player = p3; trickBuf[3].cardId = c3;
 
+                if (budget && budget.aborted) {
+                    hands[turnPlayer] |= (1 << cid);
+                    return 0;
+                }
                 score = ptsForTeam1 + restScore;
             } else {
                 const nextPlayer = (turnPlayer + 1) & 3;
@@ -260,8 +274,13 @@ export class TwentyEightDDS {
                     alpha,
                     beta,
                     tt,
-                    depth + 1
+                    depth + 1,
+                    budget
                 );
+                if (budget && budget.aborted) {
+                    hands[turnPlayer] |= (1 << cid);
+                    return 0;
+                }
             }
 
             hands[turnPlayer] |= (1 << cid);
@@ -279,7 +298,7 @@ export class TwentyEightDDS {
             }
         }
 
-        if (tt && tt.size < 100000) {
+        if (!(budget && budget.aborted) && tt && tt.size < 100000) {
             let flag = 0; // EXACT
             if (bestVal <= alphaOrig) flag = 2; // UPPER bound (fail-low)
             else if (bestVal >= betaOrig) flag = 1; // LOWER bound (fail-high)
@@ -309,6 +328,7 @@ export class TwentyEightDDS {
 
         const exactThreshold = (options && typeof options.exactThreshold === 'number') ? options.exactThreshold : 16;
         const rolloutSamples = (options && typeof options.rolloutSamples === 'number') ? Math.max(1, options.rolloutSamples) : 32;
+        const budget = (options && options.budget && typeof options.budget === 'object') ? options.budget : null;
 
         const hands = new Uint32Array(4);
         let totalCards = 0;
@@ -377,7 +397,8 @@ export class TwentyEightDDS {
                         -Infinity,
                         Infinity,
                         tt,
-                        0
+                        0,
+                        budget
                     );
                 } else {
                     const nextPlayer = (turnPlayer + 1) & 3;
@@ -391,11 +412,13 @@ export class TwentyEightDDS {
                         -Infinity,
                         Infinity,
                         tt,
-                        0
+                        0,
+                        budget
                     );
                 }
 
                 hands[turnPlayer] |= (1 << cid);
+                if (budget && budget.aborted) return {};
                 const cardObj = TwentyEightDDS.idToCard(cid);
                 equities[`${cardObj.rank}${cardObj.suit}`] = score;
             }
@@ -447,9 +470,11 @@ export class TwentyEightDDS {
         return equities;
     }
 
-    static solvePar(handsArray, turnPlayer, trumpSuitIdx, trumpRevealed) {
+    static solvePar(handsArray, turnPlayer, trumpSuitIdx, trumpRevealed, options = null) {
         if (!handsArray || handsArray.length < 4) return 0;
         const safeLead = (typeof turnPlayer === 'number' && turnPlayer >= 0 && turnPlayer < 4) ? turnPlayer : 0;
+        const exactThreshold = (options && typeof options.exactThreshold === 'number') ? options.exactThreshold : 16;
+        const budget = (options && options.budget && typeof options.budget === 'object') ? options.budget : null;
         const hands = new Uint32Array(4);
         let totalCards = 0;
         for (let i = 0; i < 4; i++) {
@@ -457,7 +482,7 @@ export class TwentyEightDDS {
             let m = hands[i];
             while (m !== 0) { totalCards++; m &= (m - 1); }
         }
-        if (totalCards <= 16) {
+        if (totalCards <= exactThreshold) {
             const tt = new Map();
             const trickBuf = [
                 { player: 0, cardId: 0 },
@@ -465,7 +490,7 @@ export class TwentyEightDDS {
                 { player: 0, cardId: 0 },
                 { player: 0, cardId: 0 }
             ];
-            return TwentyEightDDS.solveBuf(hands, safeLead, trickBuf, 0, trumpSuitIdx, trumpRevealed, -Infinity, Infinity, tt, 0);
+            return TwentyEightDDS.solveBuf(hands, safeLead, trickBuf, 0, trumpSuitIdx, trumpRevealed, -Infinity, Infinity, tt, 0, budget);
         } else {
             let total = 0;
             for (let i = 0; i < 50; i++) {
