@@ -945,3 +945,28 @@ body:has(#end-modal[style*="display: block"]) #board::after {
 @media(prefers-reduced-motion:reduce) {
     .ta-tab,.ta-copy-btn,.ta-dot {transition:none}
 }
+
+/* Round review */
+#end-coach-box {scroll-margin-top:12px;overflow-wrap:anywhere}
+.ta-header strong {font:700 19px Georgia,serif;color:#ffe3a8}
+.review-score,.review-play,.review-team {font:500 14px/1.5 var(--club-font);color:#d1e4e5}
+.review-score {padding:6px 3px 14px}
+.review-score strong {display:block;font-size:26px;color:#fff}
+.review-score small {font-size:14px;color:#c0d6d8}
+.review-score meter {display:block;width:100%;height:14px;accent-color:#61e4c2}
+.review-score meter::-webkit-meter-optimum-value {background:#57dab7}
+.review-score meter::-webkit-meter-bar {background:#304950;border:0}
+.review-score p,.review-play h4 {margin:8px 0 3px;font-size:15px;font-weight:700;color:#ffe0a0}
+.review-play {padding:13px;border-radius:14px;border:1px solid #38635f;background:linear-gradient(135deg,#103e40,#08232c)}
+.review-play h4 {margin-top:0}
+.review-play p {margin:8px 0 12px}
+.review-swap {display:flex;align-items:center;justify-content:space-evenly;gap:5px;margin:12px 0}
+.review-swap>span {display:grid;justify-items:center;gap:5px;font-size:12px}
+.review-swap .ta-card {font:700 20px Georgia,serif;padding:8px 10px;border-radius:7px}
+.review-play button {width:100%;border:1px solid #54968c;border-radius:9px;background:#0e4745;color:#c3ffea;font:700 13px var(--club-font);min-height:42px;cursor:pointer}
+.review-play button:hover {background:#175e58}
+.review-team {margin:12px 2px}
+.review-details {border-top:1px solid #ffffff26}
+#end-coach-box .review-details summary {padding:13px 0;color:#ffdfa0}
+#end-coach-box [role=tabpanel][hidden] {display:none}
+#end-coach-box .ta-tab {min-height:38px;font-size:13px;padding-inline:3px}

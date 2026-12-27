@@ -40,18 +40,6 @@ function seatShort(names, idx) {
     return escapeHtml(raw.length > 9 ? raw.slice(0, 8) + '…' : raw);
 }
 
-function verdictMeta(code, hi) {
-    const table = {
-        perfect: { label: hi ? 'सटीक एंडगेम' : 'Exact endgame', icon: '✦' },
-        clutch: { label: hi ? 'निर्णायक प्रदर्शन' : 'Clutch round', icon: '★' },
-        solid: { label: hi ? 'संतुलित खेल' : 'Solid play', icon: '◆' },
-        minor_slip: { label: hi ? 'छोटा अंतर' : 'Minor slip', icon: '△' },
-        costly: { label: hi ? 'मुख्य चूक' : 'Costly slip', icon: '!' },
-        spectator: { label: hi ? 'राउंड समीक्षा' : 'Round review', icon: '◈' }
-    };
-    return table[code] || table.solid;
-}
-
 function buildInspectorHtml(entry, names, hi, isPlayer, seat) {
     if (!entry) return '';
     const winName = seatName(names, entry.winningPlayer, hi);
@@ -78,12 +66,12 @@ function buildInspectorHtml(entry, names, hi, isPlayer, seat) {
         const d = entry.ddsDecision;
         noteHtml = `<div class="ta-insp-note is-slip">
             ${hi
-                ? `एंडगेम DDS: ${cardChipHtml(d.played)} के बजाय ${cardChipHtml(d.optimal)} खेलने से <b>+${d.regret} अंक</b> बेहतर परिणाम था।`
-                : `Endgame DDS: ${cardChipHtml(d.optimal)} instead of ${cardChipHtml(d.played)} gained <b>+${d.regret} ${d.regret === 1 ? 'pt' : 'pts'}</b>.`}
+                ? `एंडगेम In hindsight, ${cardChipHtml(d.played)} के बजाय ${cardChipHtml(d.optimal)} खेलने से <b>+${d.regret} अंक</b> बेहतर परिणाम था।`
+                : `With all hands visible and best play, switching from ${cardChipHtml(d.played)} to ${cardChipHtml(d.optimal)} could earn <b>+${d.regret} ${d.regret === 1 ? 'pt' : 'pts'}</b>.`}
         </div>`;
     } else if (entry.ddsDecision && entry.ddsDecision.regret === 0) {
         noteHtml = `<div class="ta-insp-note is-good">
-            ${hi ? 'एंडगेम DDS: इस चाल पर आपका पत्ता सर्वोत्तम था।' : 'Endgame DDS: optimal play on this trick.'}
+            ${hi ? 'एंडगेम DDS: इस चाल पर आपका पत्ता सर्वोत्तम था।' : 'Your card matched the best result with all hands visible.'}
         </div>`;
     } else if (entry.option) {
         const o = entry.option;
@@ -194,167 +182,67 @@ function buildMomentumSvg(report, hi, selectedTrick) {
     </svg>`;
 }
 
-function buildBestCalloutHtml(report, names, hi) {
-    const { bestDecision, dds, trickLedger } = report;
-    if (!bestDecision) {
-        if (dds.cleanEndgame) {
-            return `<div class="ta-callout is-good">
-                <div class="ta-callout-kicker"><span>✦ ${hi ? 'साफ एंडगेम' : 'Clean endgame'}</span><span class="ta-honesty">${hi ? 'पूर्ण-जानकारी DDS' : 'Exact double-dummy'}</span></div>
-                <p>${hi
-                    ? `चाल ${dds.startTrick} से अंत तक आपकी सभी ${dds.evaluatedDecisions.length} जाँची गई चालें सर्वोत्तम रहीं (0 अंक नुकसान)।`
-                    : `All ${dds.evaluatedDecisions.length} analyzed post-reveal endgame plays from trick ${dds.startTrick} onward were exact (0 pts regret).`}</p>
-            </div>`;
-        }
-        return '';
-    }
-
-    if (bestDecision.source === 'dds') {
-        const d = bestDecision.data;
-        const posLabels = hi ? ['लीड', 'दूसरी', 'तीसरी', 'चौथी'] : ['Lead', '2nd', '3rd', '4th'];
-        const posLbl = posLabels[d.seatPos - 1] || `#${d.seatPos}`;
-        const maxEq = Math.max(1, ...d.equities.map(e => e.teamTotal));
-        const bars = d.equities.slice(0, 5).map(e => {
-            const pct = Math.max(8, Math.round((e.teamTotal / maxEq) * 100));
-            const cls = e.isOptimal ? 'is-opt' : (e.isPlayed ? 'is-played' : '');
-            return `<div class="ta-eq-row ${cls}">
-                <span class="ta-eq-card">${cardChipHtml(e.card)}</span>
-                <span class="ta-eq-track"><i style="width:${pct}%"></i></span>
-                <span class="ta-eq-val">${e.teamTotal}${e.regret > 0 ? ` <small>−${e.regret}</small>` : ''}</span>
-            </div>`;
-        }).join('');
-        return `<div class="ta-callout ${d.flippedOutcome ? 'is-costly' : 'is-slip'}">
-            <div class="ta-callout-kicker">
-                <span>${hi ? 'चाल' : 'Trick'} ${d.trickNum} · ${posLbl}${d.flippedOutcome ? ` · <b>${hi ? 'नतीजा बदल सकता था' : 'Flips result'}</b>` : ''}</span>
-                <span class="ta-honesty">${hi ? 'पूर्ण-जानकारी DDS' : 'Exact double-dummy'}</span>
-            </div>
-            <div class="ta-swap-row">
-                ${cardChipHtml(d.played, 'is-dim')} <span class="ta-arrow">→</span> ${cardChipHtml(d.optimal, 'is-best')}
-                <span class="ta-delta">−${d.regret} ${hi ? 'अंक' : (d.regret === 1 ? 'pt' : 'pts')}</span>
-            </div>
-            <p>${hi
-                ? `${cardChipHtml(d.optimal)} खेलने से आपकी टीम ${d.actualTotal} की जगह ${d.bestTotal} अंक तक पहुँच सकती थी।`
-                : `Playing ${cardChipHtml(d.optimal)} lifts your team's exact outcome from ${d.actualTotal} to ${d.bestTotal} points.`}</p>
-            <div class="ta-eq-list">${bars}</div>
-        </div>`;
-    }
-
-    if (bestDecision.source === 'last_play') {
-        const o = bestDecision.data;
-        const t = o.trick;
-        const winCard = t.plays.find(p => p.player === t.winningPlayer)?.card;
-        const action = o.kind === 'take'
-            ? (hi ? `${cardChipHtml(o.card)} से ${cardChipHtml(winCard)} को हराकर आप ${o.points} अंक जीतते।`
-                : `${cardChipHtml(o.card)} beats ${cardChipHtml(winCard)} and wins ${o.points} ${o.points === 1 ? 'point' : 'points'}.`)
-            : o.kind === 'save'
-            ? (hi ? `${cardChipHtml(o.card)} पर विरोधी को ${t.points} की जगह ${o.points} अंक मिलते।`
-                : `${cardChipHtml(o.card)} holds opponents to ${o.points} instead of ${t.points}.`)
-            : (hi ? `${cardChipHtml(o.card)} पर ${seatName(names, o.winner, hi)} जीतते और टीम को ${t.points} की जगह ${o.points} अंक मिलते।`
-                : `${cardChipHtml(o.card)} banks ${o.points} instead of ${t.points} for your team.`);
-        return `<div class="ta-callout is-slip">
-            <div class="ta-callout-kicker">
-                <span>${hi ? 'चाल' : 'Trick'} ${t.trickNum} · ${hi ? 'आखिरी चाल विकल्प' : 'Last to play'}</span>
-                <span class="ta-honesty">${hi ? 'केवल इस चाल की तुलना' : 'One-trick check'}</span>
-            </div>
-            <div class="ta-swap-row">
-                ${cardChipHtml(o.played, 'is-dim')} <span class="ta-arrow">→</span> ${cardChipHtml(o.card, 'is-best')}
-            </div>
-            <p>${action}</p>
-        </div>`;
-    }
-
-    if (bestDecision.source === 'concession') {
-        const c = bestDecision.data;
-        const t = c.trick;
-        const winCard = t.plays.find(p => p.player === t.winningPlayer)?.card;
-        const expl = c.forced
-            ? (hi ? `${suitSpanHtml(c.leadSuit)} का यही एक पत्ता शेष था — खेलना अनिवार्य था।` : `Your only remaining ${suitSpanHtml(c.leadSuit)} — forced follow-suit.`)
-            : (hi ? `${seatName(names, t.winningPlayer, hi)} ने ${cardChipHtml(winCard)} से ${t.points} अंक जीते।` : `${seatName(names, t.winningPlayer, hi)} took ${t.points} pts with ${cardChipHtml(winCard)}.`);
-        return `<div class="ta-callout ${c.forced ? 'is-neutral' : 'is-slip'}">
-            <div class="ta-callout-kicker">
-                <span>${hi ? 'चाल' : 'Trick'} ${c.trickNum} · ${hi ? 'विरोधी को मिले अंक' : 'Points conceded'}</span>
-                <span class="ta-honesty">${c.forced ? (hi ? 'अनिवार्य' : 'Forced') : (hi ? 'वैकल्पिक' : 'Optional')}</span>
-            </div>
-            <p><b>${cardChipHtml(c.card)} (+${c.card.value})</b> · ${expl}</p>
-        </div>`;
-    }
-
-    if (bestDecision.source === 'overtake') {
-        const ov = bestDecision.data;
-        const tEntry = trickLedger[ov.trickNum - 1];
-        return `<div class="ta-callout is-slip">
-            <div class="ta-callout-kicker">
-                <span>${hi ? 'चाल' : 'Trick'} ${ov.trickNum} · ${hi ? 'साथी को पछाड़ा' : 'Overtook partner'}</span>
-                <span class="ta-honesty">${hi ? 'चौथी चाल' : '4th seat'}</span>
-            </div>
-            <p>${hi
-                ? `साथी पहले से ${cardChipHtml(ov.partnerCard)} से जीत रहा था — ${cardChipHtml(ov.played)} से ऊँचा खेलना आवश्यक नहीं था (${tEntry?.points ?? ov.points} अंक)।`
-                : `Your partner already led with ${cardChipHtml(ov.partnerCard)}; overtaking with ${cardChipHtml(ov.played)} was unnecessary (${tEntry?.points ?? ov.points} pts).`}</p>
-        </div>`;
-    }
-    return '';
-}
-
-function buildTakeawayText(report, names, hi) {
-    const { auction, honors, trumpAudit, dds, bestDecision, decisive } = report;
-    const bidTeam = auction.bidTeam;
-    const bJ = bidTeam === 0 ? honors.t1Jacks : honors.t2Jacks;
-    const b9 = bidTeam === 0 ? honors.t1Nines : honors.t2Nines;
-    const parts = [];
-    if (auction.made) {
-        parts.push(hi
-            ? `बोली टीम ने ${bJ} जैक व ${b9} नौ के सहारे लक्ष्य ${auction.margin > 0 ? `${auction.margin} अंक ऊपर से` : 'ठीक बराबर'} पूरा किया।`
-            : `Bidding side captured ${bJ} ${bJ === 1 ? 'Jack' : 'Jacks'} and ${b9} ${b9 === 1 ? 'Nine' : 'Nines'} to ${auction.margin > 0 ? `beat target by ${auction.margin}` : 'land exactly on target'}.`);
-    } else {
-        parts.push(hi
-            ? `विरोधियों ने ${4 - bJ} जैक व ${4 - b9} नौ जीतकर बोली को ${-auction.margin} अंक से रोका।`
-            : `Defenders held ${4 - bJ} ${(4 - bJ) === 1 ? 'Jack' : 'Jacks'} and ${4 - b9} ${(4 - b9) === 1 ? 'Nine' : 'Nines'} to stop the bid ${-auction.margin} short.`);
-    }
-    if (!trumpAudit.wasAutoEnd && trumpAudit.revealerWonTrick !== null) {
-        parts.push(hi
-            ? `चाल ${trumpAudit.revealedTrick} पर हुकुम खुलते समय ${trumpAudit.revealerWonTrick ? 'खोलने वाले ने चाल जीती।' : 'दूसरी टीम ने चाल जीती।'}`
-            : `On trick ${trumpAudit.revealedTrick}'s reveal, ${trumpAudit.revealerWonTrick ? 'the revealer won the trick.' : 'the other side kept the trick.'}`);
-    } else if (decisive) {
-        parts.push(hi ? `निर्णायक मोड़ चाल ${decisive.trickNum} रही।` : `Decisive point arrived on trick ${decisive.trickNum}.`);
-    }
-    if (bestDecision?.source === 'dds' && bestDecision.data.flippedOutcome) {
-        parts.push(hi ? `चाल ${bestDecision.data.trickNum} का सुधार नतीजा पलट सकता था।` : `Fixing trick ${bestDecision.data.trickNum} alone flips the contract result.`);
-    } else if (dds.available && dds.cleanEndgame) {
-        parts.push(hi ? `एंडगेम में कोई बड़ी चूक नहीं हुई।` : `Zero endgame regret from trick ${dds.startTrick} onward.`);
-    }
-    return parts.join(' ');
-}
-
 function buildSummaryTabHtml(report, names, hi) {
-    const { auction, honors, trumpAudit, dds, decisive, partnership, playPatterns, seat } = report;
-    const isPlayer = seat !== 99;
-    const myTeam = isPlayer ? seat % 2 : auction.bidTeam;
-    const myJ = myTeam === 0 ? honors.t1Jacks : honors.t2Jacks;
-    const oppJ = myTeam === 0 ? honors.t2Jacks : honors.t1Jacks;
-    const my9 = myTeam === 0 ? honors.t1Nines : honors.t2Nines;
-    const opp9 = myTeam === 0 ? honors.t2Nines : honors.t1Nines;
+    const { auction, trickLedger, bestDecision, partnership, trumpAudit, playPatterns } = report;
+    const name = n => seatName(names, n, hi);
+    const team = auction.bidTeam === 0 ? 'N + S' : 'E + W';
+    const biddingSide = report.seat === 99 ? team : report.seat % 2 === auction.bidTeam
+        ? (hi ? 'आपकी टीम' : 'Your team') : (hi ? 'विरोधी टीम' : 'Opponents');
+    const key = trickLedger.find(t => t.isDecisive) || trickLedger.find(t => t.isPeak);
+    const result = auction.made ? (hi ? 'लक्ष्य पूरा हुआ' : 'Target reached') : (hi ? 'बोली हारी' : 'Bid stopped');
+    const score = `<section class="review-score">
+        <div>${biddingSide} · ${hi ? 'बोली' : 'Bid by'} ${name(auction.bidder)}</div>
+        <strong>${auction.score} <small>/ ${auction.bid} ${hi ? 'अंक' : 'points needed'}</small></strong>
+        <meter min="0" max="${auction.bid}" value="${Math.min(auction.bid,auction.score)}" aria-label="${biddingSide}"></meter>
+        <p>${result} · ${hi ? 'चाल' : 'Trick'} ${key.trickNum}</p>
+        ${name(key.winningPlayer)} ${cardChipHtml(key.winningCard)} +${key.points}
+    </section>`;
 
-    const kpiPar = dds.available
-        ? `<div class="ta-kpi"><span class="ta-kpi-lbl">${hi ? 'DDS पार' : 'DDS Par'}</span><strong>${dds.actualBidder}<small>/${dds.parBidder}</small></strong><span class="ta-kpi-sub ${dds.parDelta >= 0 ? 'is-pos' : 'is-neg'}">${dds.parDelta >= 0 ? '+' : ''}${dds.parDelta} (T${dds.startTrick}+)</span></div>`
-        : `<div class="ta-kpi"><span class="ta-kpi-lbl">${hi ? 'निर्णायक' : 'Key trick'}</span><strong>#${decisive ? decisive.trickNum : 8}</strong><span class="ta-kpi-sub">${decisive ? `+${decisive.points} pts` : '—'}</span></div>`;
-
-    const kpiFourth = isPlayer
-        ? (dds.evaluatedDecisions.length > 0
-            ? `<div class="ta-kpi"><span class="ta-kpi-lbl">${hi ? 'चूक (DDS)' : 'Regret'}</span><strong class="${dds.totalRegret === 0 ? 'is-pos' : 'is-warn'}">${dds.totalRegret === 0 ? '0' : `−${dds.totalRegret}`}</strong><span class="ta-kpi-sub">${dds.evaluatedDecisions.length} ${hi ? 'निर्णय' : 'spots'}</span></div>`
-            : `<div class="ta-kpi"><span class="ta-kpi-lbl">${hi ? 'साथी मदद' : 'Fed partner'}</span><strong>+${partnership.supportPts}</strong><span class="ta-kpi-sub">${partnership.partnerTricksWon} ${hi ? 'चालें' : 'tricks'}</span></div>`)
-        : `<div class="ta-kpi"><span class="ta-kpi-lbl">${hi ? 'हुकुम चालें' : 'Trump wins'}</span><strong>${trumpAudit.trumpTricksWon[0]}<small>–${trumpAudit.trumpTricksWon[1]}</small></strong><span class="ta-kpi-sub">T1–T2</span></div>`;
-
-    const marginLabel = auction.margin === 0
-        ? (hi ? 'ठीक लक्ष्य' : 'exact')
-        : (auction.margin > 0 ? `+${auction.margin} ${hi ? 'अधिक' : 'made'}` : `${auction.margin} ${hi ? 'कम' : 'short'}`);
-    const kpiHtml = `<div class="ta-kpi-grid">
-        <div class="ta-kpi"><span class="ta-kpi-lbl">${hi ? 'बोली' : 'Contract'}</span><strong>${auction.score}<small>/${auction.bid}</small></strong><span class="ta-kpi-sub ${auction.made ? 'is-pos' : 'is-neg'}">${marginLabel}</span></div>
-        ${kpiPar}
-        <div class="ta-kpi"><span class="ta-kpi-lbl">${hi ? 'जैक · नौ' : 'J · 9'}</span><strong>${myJ} <small>·</small> ${my9}</strong><span class="ta-kpi-sub">${hi ? 'बनाम' : 'vs'} ${oppJ} · ${opp9}</span></div>
-        ${kpiFourth}
-    </div>`;
-
-    const callout = buildBestCalloutHtml(report, names, hi);
-    const takeaway = `<div class="ta-takeaway">${escapeHtml(buildTakeawayText(report, names, hi))}</div>`;
+    let focus = key;
+    let title = hi ? 'सबसे अधिक अंक' : 'Biggest trick';
+    let comparison = '';
+    let advice;
+    const d = bestDecision?.data;
+    const swap = (played, other) => `<div class="review-swap">
+        <span>${hi ? 'आपने खेला' : 'You played'}${cardChipHtml(played)}</span>
+        <span aria-hidden="true">→</span>
+        <span>${hi ? 'दूसरा विकल्प' : 'Alternative'}${cardChipHtml(other)}</span></div>`;
+    if (bestDecision?.source === 'dds') {
+        focus = trickLedger[d.trickNum - 1];
+        title = hi ? 'अंत में एक विकल्प' : 'A different finish';
+        comparison = swap(d.played, d.optimal);
+        advice = hi ? `सभी पत्ते देखकर और सबकी सर्वोत्तम चाल मानकर आपकी टीम के अंतिम अंक ${d.actualTotal} से बढ़कर ${d.bestTotal} होते।`
+            : `With all hands visible and everyone playing their best from here, your team would finish with ${d.bestTotal} points instead of ${d.actualTotal}.`;
+    } else if (bestDecision?.source === 'last_play') {
+        focus = trickLedger[d.trick.trickNum - 1];
+        title = hi ? 'आखिरी पत्ते का असर' : 'Playing last';
+        comparison = swap(d.played, d.card);
+        if (d.kind === 'take') {
+            advice = hi ? `यह पत्ता ${cardChipHtml(focus.winningCard)} को हराकर ${d.points} अंक जीतता।`
+                : `The alternative beats ${cardChipHtml(focus.winningCard)} and wins this trick for ${d.points} points.`;
+        } else {
+            const side = d.kind === 'save' ? (hi ? 'विरोधी टीम' : 'The opponents') : (hi ? 'आपकी टीम' : 'Your team');
+            advice = hi ? `${side} को इस चाल में ${focus.points} की जगह ${d.points} अंक मिलते।`
+                : `${side} would take ${d.points} points on this trick instead of ${focus.points}. The winner stays on the same team.`;
+        }
+    } else if (playPatterns.bestFeed) {
+        const feed = playPatterns.bestFeed;
+        focus = trickLedger[feed.trickNum - 1];
+        title = hi ? 'साथी का साथ' : 'Helping your partner';
+        advice = hi ? `आपके ${cardChipHtml(feed.card)} से साथी की जीत में ${feed.card.value} अंक जुड़े।`
+            : `Your ${cardChipHtml(feed.card)} contributed ${feed.card.value} of the ${focus.points} points your partner won here.`;
+    } else {
+        focus = trickLedger.find(t => t.isPeak);
+        const lead = focus.plays[0];
+        advice = hi ? `पहला पत्ता ${cardChipHtml(lead.card)} था। ${name(focus.winningPlayer)} ने ${cardChipHtml(focus.winningCard)} से ${focus.points} अंक जीते।`
+            : `${name(lead.player)} led ${cardChipHtml(lead.card)}. ${name(focus.winningPlayer)} won ${focus.points} points with ${cardChipHtml(focus.winningCard)}${focus.isTrumpCut ? ' by playing trump' : ''}.`;
+    }
+    const lesson = `<section class="review-play"><h4>${title} · ${hi ? 'चाल' : 'Trick'} ${focus.trickNum}</h4>
+        ${comparison}<p>${advice}</p>
+        <button type="button" data-review-trick="${focus.trickNum}">${hi ? 'चारों पत्ते देखें' : 'See all four cards'} →</button></section>`;
+    const teamwork = report.seat === 99 ? '' : `<p class="review-team">${hi
+        ? `आपकी टीम ने 8 में से ${partnership.combinedTricks} चालें जीतीं। साथी की जीत में आपके पत्तों से ${partnership.supportPts} अंक मिले।`
+        : `Your team won ${partnership.combinedTricks} of 8 tricks. Your cards added ${partnership.supportPts} points to tricks your partner won.`}</p>`;
 
     const facts = [];
     if (trumpAudit.suit) {
@@ -372,24 +260,20 @@ function buildSummaryTabHtml(report, names, hi) {
         facts.push(`<div class="ta-fact"><span class="ta-fact-k">${hi ? 'K-Q जोड़ी' : 'Royal Pair'}</span><span class="ta-fact-v">${seatName(names, p.player, hi)} · ${shiftTxt}${p.changedOutcome ? ` · <b>${hi ? 'नतीजा बदला' : 'Flipped result'}</b>` : ''}</span></div>`);
     }
     if (auction.sequence.length > 0) {
-        const seqChips = auction.sequence.slice(-8).map(b =>
-            `<span class="ta-seq-chip${b.bid === 'Pass' ? ' is-pass' : ''}">${seatShort(names, b.player)} ${b.bid === 'Pass' ? (hi ? 'पास' : 'P') : b.bid}</span>`
+        const seqChips = auction.sequence.map(b =>
+            `<span class="ta-seq-chip${b.bid === 'Pass' ? ' is-pass' : ''}">${seatShort(names, b.player)} ${b.bid === 'Pass' ? (hi ? 'पास' : 'Pass') : b.bid}</span>`
         ).join('');
         const d1 = auction.deal1
             ? ` · ${hi ? 'प्रारंभिक 4' : 'Deal 1'}: ${auction.deal1.pts}p${trumpAudit.suit ? `, ${auction.deal1.trumps}${suitSpanHtml(trumpAudit.suit)}` : ''}`
             : '';
         facts.push(`<div class="ta-fact ta-fact-stack"><span class="ta-fact-k">${hi ? 'नीलामी' : 'Auction'}${auction.forcedAllPass ? ` (${hi ? 'सब पास→16' : 'all pass→16'})` : ''}${d1}</span><div class="ta-seq-row">${seqChips}</div></div>`);
     }
-    if (isPlayer && playPatterns.bestFeed) {
+    if (report.seat !== 99 && playPatterns.bestFeed) {
         const bf = playPatterns.bestFeed;
-        facts.push(`<div class="ta-fact"><span class="ta-fact-k">${hi ? 'सर्वोत्तम सहयोग' : 'Best feed'}</span><span class="ta-fact-v">${hi ? 'चाल' : 'T'}${bf.trickNum} · ${cardChipHtml(bf.card)} (+${bf.card.value}) → ${seatName(names, partnership.partner, hi)}</span></div>`);
+        facts.push(`<div class="ta-fact"><span class="ta-fact-k">${hi ? 'सर्वोत्तम सहयोग' : 'Partner support'}</span><span class="ta-fact-v">${hi ? 'चाल' : 'T'}${bf.trickNum} · ${cardChipHtml(bf.card)} (+${bf.card.value}) → ${seatName(names, partnership.partner, hi)}</span></div>`);
     }
 
-    const scopeNote = dds.skippedPreReveal
-        ? `<div class="ta-footnote">${hi ? 'नोट: हुकुम खुलने से पहले की चालों के लिए पूर्ण-जानकारी DDS अनुमान लागू नहीं होता।' : 'Pre-reveal tricks are excluded from double-dummy solving because trump was hidden.'}</div>`
-        : '';
-
-    return `${kpiHtml}${callout}${takeaway}${facts.length ? `<div class="ta-facts">${facts.join('')}</div>` : ''}${scopeNote}`;
+    return `${score}${lesson}${teamwork}${facts.length ? `<details class="review-details"><summary>${hi ? 'बोली और हुकुम' : 'Bidding and trump'}</summary><div class="ta-facts">${facts.join('')}</div></details>` : ''}`;
 }
 
 function buildMomentumTabHtml(report, names, hi, selectedTrick) {
@@ -399,7 +283,7 @@ function buildMomentumTabHtml(report, names, hi, selectedTrick) {
     const legend = `<div class="ta-legend">
         <span><i class="lg-score"></i>${hi ? 'बोली टीम' : 'Bid score'}</span>
         <span><i class="lg-target"></i>${hi ? 'लक्ष्य' : 'Target'}</span>
-        ${dds.available ? `<span><i class="lg-par"></i>${hi ? 'DDS पार' : 'DDS par'}</span>` : ''}
+        ${dds.available ? `<span><i class="lg-par"></i>${hi ? 'DDS पार' : 'Projected finish'}</span>` : ''}
         <span><i class="lg-slip"></i>${hi ? 'विकल्प' : 'Option'}</span>
     </div>`;
     const pills = `<div class="ta-trick-pills">${trickLedger.map(t => {
@@ -482,8 +366,8 @@ function buildTricksTabHtml(report, names, hi) {
         if (t.ddsDecision) {
             const d = t.ddsDecision;
             detailNote = d.regret === 0
-                ? `<div class="ta-ledger-note is-good">${hi ? 'DDS: सर्वोत्तम चाल' : 'DDS: optimal move'}</div>`
-                : `<div class="ta-ledger-note is-slip">${hi ? `DDS: ${cardChipHtml(d.optimal)} (+${d.regret} अंक)` : `DDS: ${cardChipHtml(d.optimal)} (+${d.regret} ${d.regret === 1 ? 'pt' : 'pts'})`}</div>`;
+                ? `<div class="ta-ledger-note is-good">${hi ? 'DDS: सर्वोत्तम चाल' : 'Best with all cards visible'}</div>`
+                : `<div class="ta-ledger-note is-slip">${hi ? `In hindsight, ${cardChipHtml(d.optimal)} (+${d.regret} अंक)` : `In hindsight, ${cardChipHtml(d.optimal)} (+${d.regret} ${d.regret === 1 ? 'pt' : 'pts'})`}</div>`;
         } else if (t.option) {
             const o = t.option;
             detailNote = `<div class="ta-ledger-note is-opt">${hi ? `विकल्प: ${cardChipHtml(o.card)}` : `Option: ${cardChipHtml(o.card)} (${o.kind})`}</div>`;
@@ -503,7 +387,7 @@ function buildTricksTabHtml(report, names, hi) {
         </details>`;
     }).join('');
 
-    return `${honorStrip}${seatTable}${partnerCard}<div class="ta-subcard"><div class="ta-subhead"><span>${hi ? 'सभी 8 चालें' : 'All Eight Tricks'}</span><span>${hi ? 'विस्तार के लिए टैप करें' : 'Tap to inspect'}</span></div><div class="ta-ledger">${ledgerRows}</div></div>`;
+    return `<div class="ta-subcard"><div class="ta-subhead"><span>${hi ? 'सभी 8 चालें' : 'All Eight Tricks'}</span><span>${hi ? 'विस्तार के लिए टैप करें' : 'Tap to inspect'}</span></div><div class="ta-ledger">${ledgerRows}</div></div>${honorStrip}${seatTable}${partnerCard}`;
 }
 
 function defaultFocusTrick(report) {
@@ -590,6 +474,13 @@ function bindPanelEvents(box) {
     };
 
     box.addEventListener('click', (e) => {
+        const replay = e.target.closest?.('[data-review-trick]');
+        if (replay) {
+            switchTab('momentum', true);
+            selectTrick(replay.dataset.reviewTrick);
+            box.querySelector('#ta-trick-inspector')?.scrollIntoView({block:'nearest'});
+            return;
+        }
         const copyBtn = e.target.closest?.('[data-ta-copy]');
         if (copyBtn && _state.report) {
             const hi = _state.lang === 'hi';
@@ -675,7 +566,7 @@ function toggleTacticalReportCard(engine = null, lang = null, i18nObj = null, se
         if (modal) {
             setTimeout(() => {
                 if (box.isConnected && typeof box.scrollIntoView === 'function') {
-                    box.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'nearest' });
+                    box.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
                 }
             }, 80);
         }
@@ -707,15 +598,15 @@ function renderTacticalReportCard(engine, lang, seat, names) {
     _state.activeTab = 'summary';
     _state.selectedTrick = defaultFocusTrick(report);
 
-    const vMeta = verdictMeta(report.verdict.code, hi);
+
     const tabs = [
         { id: 'summary', label: hi ? 'सारांश' : 'Summary' },
-        { id: 'momentum', label: hi ? 'गति' : 'Momentum' },
+        { id: 'momentum', label: hi ? 'गति' : 'Score chart' },
         { id: 'tricks', label: hi ? 'चालें' : 'Tricks' }
     ];
 
     const headerHtml = `<div class="ta-header">
-        <span class="ta-verdict tone-${report.verdict.tone}"><i>${vMeta.icon}</i>${vMeta.label}</span>
+        <strong>${hi ? 'राउंड समीक्षा' : 'Round review'}</strong>
         <button type="button" class="ta-copy-btn" data-ta-copy="1" aria-label="${hi ? 'विश्लेषण कॉपी करें' : 'Copy round analysis'}">${hi ? 'कॉपी' : 'Copy'}</button>
     </div>`;
 
