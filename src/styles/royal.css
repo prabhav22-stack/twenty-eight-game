@@ -970,3 +970,9 @@ body:has(#end-modal[style*="display: block"]) #board::after {
 #end-coach-box .review-details summary {padding:13px 0;color:#ffdfa0}
 #end-coach-box [role=tabpanel][hidden] {display:none}
 #end-coach-box .ta-tab {min-height:38px;font-size:13px;padding-inline:3px}
+
+.play-reason {font:500 13px/1.55 var(--club-font);color:#e3efed;margin-top:10px;overflow-wrap:anywhere}
+.play-reason p {margin:8px 0 12px}
+.play-reason b {display:block;color:#ffe0a0;margin-bottom:3px}
+.play-reason p:last-child {border-left:3px solid #62dfbd;background:#60e6bb0d;padding:8px 10px;border-radius:0 8px 8px 0}
+.play-reason p:last-child b {color:#83f1d1}

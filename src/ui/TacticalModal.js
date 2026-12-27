@@ -1,4 +1,4 @@
-import { analyzeRound, formatRoundSummaryText } from '../dds/telemetry.js';
+import { analyzeRound, cardStrength, formatRoundSummaryText } from '../dds/telemetry.js';
 import { I18N as defaultI18N, currentLang as defaultLang } from './i18n.js';
 
 function escapeHtml(str) {
@@ -40,6 +40,76 @@ function seatShort(names, idx) {
     return escapeHtml(raw.length > 9 ? raw.slice(0, 8) + '…' : raw);
 }
 
+// Only the fourth player knows the outcome of a substitution on this trick.
+function coachingHtml(entry, hi, hasComparison = false) {
+    const d = entry.ddsDecision;
+    if (d?.regret === 0) {
+        return `<div class="ta-insp-note is-good">${hi ? 'सभी पत्ते देखकर भी किसी और चाल से बेहतर अंतिम स्कोर नहीं मिलता।' : 'With all cards visible and best play, your choice tied or beat every alternative.'}</div>`;
+    }
+    const move = d || entry.option;
+    if (!move) return '';
+    const played = move.played;
+    const other = d ? d.optimal : move.card;
+    const from = cardChipHtml(played);
+    const to = cardChipHtml(other);
+    const pos = d ? d.seatPos - 1 : 3;
+    const lead = entry.plays[0].card.suit;
+    const strength = c => cardStrength(c, lead, entry.activeTrump);
+    const prior = entry.plays.slice(0, pos).reduce((best, p) =>
+        !best || strength(p.card) > strength(best.card) ? p : best, null);
+    const high = prior && cardChipHtml(prior.card);
+    const wins = prior && strength(other) > strength(prior.card);
+    const playedWins = prior && strength(played) > strength(prior.card);
+    const partnerAhead = prior && prior.player % 2 === entry.plays[pos].player % 2;
+    const last = pos === 3;
+    let why, tip;
+    if (wins && !playedWins && !partnerAhead) {
+        const cut = other.suit === entry.activeTrump && prior.card.suit !== other.suit;
+        why = hi ? `${to} ${cut ? 'हुकुम है और' : 'उसी रंग में बड़ा है और'} ${high} को हराता है। ${from} से आप पीछे रहते।`
+            : `${to} ${cut ? 'is trump, so it beats' : 'ranks above'} ${high}. ${from} leaves the opponent ahead.`;
+        tip = cut
+            ? (hi ? 'रंग न हो तो मेज़ के अंक गिनें। बड़ी चाल काटने के लिए सबसे छोटा जीतने वाला हुकुम देखें।' : 'When you’re out of the led suit, count the points on the table. Look for the lowest trump that can take them.')
+            : (hi ? 'पहले सबसे बड़ा पत्ता देखें। जैक के बाद नौ आता है, फिर इक्का।' : 'Check the highest card first. A Jack beats a 9, and a 9 beats an Ace.');
+    } else if (last && !wins && !playedWins && !partnerAhead && other.value < played.value) {
+        why = hi ? `दोनों पत्ते ${high} से हारते हैं। ${to} से आप ${played.value - other.value} अंक कम देते हैं।`
+            : `Neither card beats ${high}. Playing ${to} gives away ${played.value - other.value} fewer ${played.value - other.value === 1 ? 'point' : 'points'}.`;
+        tip = hi ? 'आखिरी बारी में हार तय हो तो सबसे कम अंक वाला वैध पत्ता चुनें।' : 'When you play last and cannot win, discard the lowest-value card you can legally play.';
+    } else if (last && (partnerAhead || (wins && playedWins)) && other.value > played.value) {
+        why = hi ? `दोनों पत्तों से टीम जीतती है। ${to} के ${other.value} अंक हैं और ${from} के ${played.value}।`
+            : `Your team wins either way. ${to} adds ${other.value} to the trick, compared with ${played.value} from ${from}.`;
+        tip = hi ? 'जब साथी की जीत तय हो तो ऐसा अंक वाला पत्ता दें जो बाद में खो सकते हैं।' : 'When your side is certain to win, add points from a card you might lose later.';
+    } else if (last && partnerAhead && wins !== playedWins) {
+        why = hi ? `साथी का ${high} आगे है। ${to} खेलने पर अगली चाल ${wins ? 'आप' : 'साथी'} शुरू करेंगे।`
+            : `Your partner’s ${high} is ahead. With ${to}, ${wins ? 'you take the lead from your partner' : 'your partner keeps the lead'} for the next trick.`;
+        tip = hi ? 'साथी का पत्ता काटने से पहले सोचें कि अगली चाल किसे शुरू करनी चाहिए।'
+            : 'Before overtaking your partner, check which of you can make better use of the next lead.';
+    } else if (pos === 0 && played.suit !== other.suit) {
+        why = hi ? `${to} से शुरुआत करने पर ${escapeHtml(other.suit)} वाले खिलाड़ियों को वही रंग खेलना होगा। आपके पास ${from} बचता है।`
+            : `Leading ${to} forces anyone holding ${escapeHtml(other.suit)} to follow that suit. You keep ${from} for later.`;
+        tip = hi ? 'पहला पत्ता चुनते समय पिछली चालें याद करें। किसने इस रंग की जगह दूसरा रंग खेला था?'
+            : 'Before leading, recall who discarded another suit last time. A player out of this suit may be able to trump it.';
+    } else if (played.suit === entry.activeTrump && other.suit !== played.suit) {
+        why = hi ? `${to} खेलने पर ${from} हुकुम बचता है।` : `Playing ${to} keeps ${from} available to trump a later trick.`;
+        tip = hi ? 'हुकुम खर्च करने से पहले देखें कि साथी आगे है या नहीं और कितने अंक दाँव पर हैं।' : 'Before spending a trump, check who is ahead and how many points are at stake.';
+    } else if (other.suit === played.suit && other.power < played.power) {
+        why = hi ? `${to} से उसी रंग का बड़ा पत्ता ${from} बाद के लिए बचता है।` : `${to} keeps the stronger ${from} in your hand.`;
+        tip = hi ? 'देखें कि कौन से बड़े पत्ते निकल चुके हैं। छोटा पत्ता काफी हो तो बड़ा बचाएँ।' : 'Count the higher cards already played in this suit. If a smaller card does the job, keep the higher one for later.';
+    } else {
+        why = hi ? `${to} खेलने से ${from} अगली चालों के लिए बचता है।` : `Playing ${to} leaves you with ${from} for the remaining tricks.`;
+        tip = hi ? 'हर विकल्प के बाद बचे पत्ते देखें। सोचें कि अगली चाल कौन शुरू करेगा और आप किस रंग में जीत सकते हैं।' : 'Compare the cards you would have left. Who could lead next, and which suit could you still win?';
+    }
+    const outcome = d
+        ? (hi ? `सभी पत्ते खुले हों और सब सर्वोत्तम खेलें तो आपकी टीम का अंतिम स्कोर ${d.actualTotal} की जगह ${d.bestTotal} होता।`
+            : `With all hands visible and best play from here, your team finishes on ${d.bestTotal} instead of ${d.actualTotal}.`)
+        : (hi ? `इस चाल में ${move.kind === 'save' ? 'विरोधी' : 'आपकी टीम'} को ${move.points} अंक मिलते।`
+            : `${move.kind === 'save' ? 'Opponents' : 'Your team'} would take ${move.points} on this trick alone.`);
+    return `<div class="play-reason">
+        ${hasComparison ? '' : `<div>${hi ? 'आपने खेला' : 'Played'} ${from} · ${hi ? 'विकल्प' : 'Alternative'} ${to}</div>`}
+        <p><b>${hi ? 'क्यों' : 'Why this card'}</b>${why} ${outcome}</p>
+        <p><b>${hi ? 'अगली बार' : 'Next time'}</b>${tip}</p>
+    </div>`;
+}
+
 function buildInspectorHtml(entry, names, hi, isPlayer, seat) {
     if (!entry) return '';
     const winName = seatName(names, entry.winningPlayer, hi);
@@ -61,27 +131,7 @@ function buildInspectorHtml(entry, names, hi, isPlayer, seat) {
         </div>`;
     }).join('');
 
-    let noteHtml = '';
-    if (entry.ddsDecision && entry.ddsDecision.regret >= 1) {
-        const d = entry.ddsDecision;
-        noteHtml = `<div class="ta-insp-note is-slip">
-            ${hi
-                ? `एंडगेम In hindsight, ${cardChipHtml(d.played)} के बजाय ${cardChipHtml(d.optimal)} खेलने से <b>+${d.regret} अंक</b> बेहतर परिणाम था।`
-                : `With all hands visible and best play, switching from ${cardChipHtml(d.played)} to ${cardChipHtml(d.optimal)} could earn <b>+${d.regret} ${d.regret === 1 ? 'pt' : 'pts'}</b>.`}
-        </div>`;
-    } else if (entry.ddsDecision && entry.ddsDecision.regret === 0) {
-        noteHtml = `<div class="ta-insp-note is-good">
-            ${hi ? 'एंडगेम DDS: इस चाल पर आपका पत्ता सर्वोत्तम था।' : 'Your card matched the best result with all hands visible.'}
-        </div>`;
-    } else if (entry.option) {
-        const o = entry.option;
-        const text = o.kind === 'take'
-            ? (hi ? `${cardChipHtml(o.card)} से यह चाल ${o.points} अंकों पर जीती जा सकती थी।` : `${cardChipHtml(o.card)} would win this trick for ${o.points} pts.`)
-            : o.kind === 'save'
-            ? (hi ? `${cardChipHtml(o.card)} से विरोधी को ${entry.points} की जगह ${o.points} अंक मिलते।` : `${cardChipHtml(o.card)} holds opponents to ${o.points} instead of ${entry.points}.`)
-            : (hi ? `${cardChipHtml(o.card)} से टीम को ${entry.points} की जगह ${o.points} अंक मिलते।` : `${cardChipHtml(o.card)} banks ${o.points} instead of ${entry.points} for your team.`);
-        noteHtml = `<div class="ta-insp-note is-opt">${text}</div>`;
-    }
+    const noteHtml = coachingHtml(entry, hi);
 
     return `<div class="ta-insp-head">
         <span><b>${hi ? 'चाल' : 'Trick'} ${entry.trickNum}</b> · ${winName} <strong>+${entry.points}</strong></span>
@@ -207,24 +257,11 @@ function buildSummaryTabHtml(report, names, hi) {
         <span>${hi ? 'आपने खेला' : 'You played'}${cardChipHtml(played)}</span>
         <span aria-hidden="true">→</span>
         <span>${hi ? 'दूसरा विकल्प' : 'Alternative'}${cardChipHtml(other)}</span></div>`;
-    if (bestDecision?.source === 'dds') {
-        focus = trickLedger[d.trickNum - 1];
-        title = hi ? 'अंत में एक विकल्प' : 'A different finish';
-        comparison = swap(d.played, d.optimal);
-        advice = hi ? `सभी पत्ते देखकर और सबकी सर्वोत्तम चाल मानकर आपकी टीम के अंतिम अंक ${d.actualTotal} से बढ़कर ${d.bestTotal} होते।`
-            : `With all hands visible and everyone playing their best from here, your team would finish with ${d.bestTotal} points instead of ${d.actualTotal}.`;
-    } else if (bestDecision?.source === 'last_play') {
-        focus = trickLedger[d.trick.trickNum - 1];
-        title = hi ? 'आखिरी पत्ते का असर' : 'Playing last';
-        comparison = swap(d.played, d.card);
-        if (d.kind === 'take') {
-            advice = hi ? `यह पत्ता ${cardChipHtml(focus.winningCard)} को हराकर ${d.points} अंक जीतता।`
-                : `The alternative beats ${cardChipHtml(focus.winningCard)} and wins this trick for ${d.points} points.`;
-        } else {
-            const side = d.kind === 'save' ? (hi ? 'विरोधी टीम' : 'The opponents') : (hi ? 'आपकी टीम' : 'Your team');
-            advice = hi ? `${side} को इस चाल में ${focus.points} की जगह ${d.points} अंक मिलते।`
-                : `${side} would take ${d.points} points on this trick instead of ${focus.points}. The winner stays on the same team.`;
-        }
+    if (bestDecision?.source === 'dds' || bestDecision?.source === 'last_play') {
+        focus = trickLedger[(d.trickNum ?? d.trick.trickNum) - 1];
+        title = hi ? 'आपकी चाल' : 'Your choice';
+        comparison = swap(d.played, d.optimal ?? d.card);
+        advice = coachingHtml(focus, hi, true);
     } else if (playPatterns.bestFeed) {
         const feed = playPatterns.bestFeed;
         focus = trickLedger[feed.trickNum - 1];
@@ -238,7 +275,7 @@ function buildSummaryTabHtml(report, names, hi) {
             : `${name(lead.player)} led ${cardChipHtml(lead.card)}. ${name(focus.winningPlayer)} won ${focus.points} points with ${cardChipHtml(focus.winningCard)}${focus.isTrumpCut ? ' by playing trump' : ''}.`;
     }
     const lesson = `<section class="review-play"><h4>${title} · ${hi ? 'चाल' : 'Trick'} ${focus.trickNum}</h4>
-        ${comparison}<p>${advice}</p>
+        ${comparison}${comparison ? advice : `<p>${advice}</p>`}
         <button type="button" data-review-trick="${focus.trickNum}">${hi ? 'चारों पत्ते देखें' : 'See all four cards'} →</button></section>`;
     const teamwork = report.seat === 99 ? '' : `<p class="review-team">${hi
         ? `आपकी टीम ने 8 में से ${partnership.combinedTricks} चालें जीतीं। साथी की जीत में आपके पत्तों से ${partnership.supportPts} अंक मिले।`
@@ -362,16 +399,7 @@ function buildTricksTabHtml(report, names, hi) {
             const isWin = p.player === t.winningPlayer;
             return `<span class="${isWin ? 'is-win' : ''}">${seatShort(names, p.player)} ${cardChipHtml(p.card)}${p.card.value > 0 ? `<small>+${p.card.value}</small>` : ''}</span>`;
         }).join('');
-        let detailNote = '';
-        if (t.ddsDecision) {
-            const d = t.ddsDecision;
-            detailNote = d.regret === 0
-                ? `<div class="ta-ledger-note is-good">${hi ? 'DDS: सर्वोत्तम चाल' : 'Best with all cards visible'}</div>`
-                : `<div class="ta-ledger-note is-slip">${hi ? `In hindsight, ${cardChipHtml(d.optimal)} (+${d.regret} अंक)` : `In hindsight, ${cardChipHtml(d.optimal)} (+${d.regret} ${d.regret === 1 ? 'pt' : 'pts'})`}</div>`;
-        } else if (t.option) {
-            const o = t.option;
-            detailNote = `<div class="ta-ledger-note is-opt">${hi ? `विकल्प: ${cardChipHtml(o.card)}` : `Option: ${cardChipHtml(o.card)} (${o.kind})`}</div>`;
-        }
+        const detailNote = coachingHtml(t, hi);
         return `<details class="ta-ledger-item">
             <summary>
                 <span class="ta-l-num">${t.trickNum}</span>

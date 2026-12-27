@@ -35,7 +35,7 @@ function lastPlayOptions(trick, later, seat) {
     }).filter(o => o.kind);
 }
 
-function cardStrength(c, leadSuit, activeTrump) {
+export function cardStrength(c, leadSuit, activeTrump) {
     return (activeTrump && c.suit === activeTrump ? 20 : c.suit === leadSuit ? 10 : 0) + c.power;
 }
 
@@ -663,7 +663,7 @@ export function analyzeRound(engine, seat) {
             ddsParBidderAfter,
             plays: t.plays,
             ddsDecision,
-            option: opt
+            option: ddsDecision ? null : opt
         };
     });
 
@@ -686,8 +686,10 @@ export function analyzeRound(engine, seat) {
     let bestDecision = null;
     if (dds.topMistakes.length > 0) {
         bestDecision = { source: 'dds', data: dds.topMistakes[0] };
-    } else if (option) {
-        bestDecision = { source: 'last_play', data: option };
+    } else if (options.some(o => !ddsByTrick.has(o.trick.trickNum))) {
+        // A short-term gain can conflict with the best result over the rest of the hand.
+        const immediate = options.find(o => !ddsByTrick.has(o.trick.trickNum));
+        bestDecision = { source: 'last_play', data: immediate };
     } else if (playPatterns.costlyConcession) {
         bestDecision = { source: 'concession', data: playPatterns.costlyConcession };
     } else if (avoidableOvertakes.length > 0) {
